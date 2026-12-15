@@ -22,7 +22,7 @@ Markings in angle brackets (`<...>`) are fields to fill in. Do not leave empty s
 - **Analysis method:** `<static code verification / dynamic test in the laboratory>`
 - **Report locations:**
   - **Notion:** `<NOTION_ANALYSIS_PAGE_URL>`
-  - **Local copy:** `analysis/<NN-nazwa-modułu>.md`
+  - **Local copy:** `analysis/NN-<module-name>.md`
 
 ---
 
@@ -53,8 +53,8 @@ Markings in angle brackets (`<...>`) are fields to fill in. Do not leave empty s
 
 <Save every graphical item (a UI screenshot, a flow diagram) as a separate file in the `images/` directory and bind it with an annotation to the matching place in the report text:>
 
-![Figure 1: <View / diagram title>](images/<nazwa-pliku>.png)
-*Figure 1: <Description of the view/control> — linked to <step X of the verification procedure> (file: images/<nazwa-pliku>.png)*
+![Figure 1: <View / diagram title>](images/<file-name>.png)
+*Figure 1: <Description of the view/control> — linked to <step X of the verification procedure> (file: images/<file-name>.png)*
 
 ---
 
@@ -118,7 +118,7 @@ Prepare concise 5-point verification cards for the main mechanisms, security bou
 
 - **Finished scope:** <only the chosen module, together with any limitations of the analysis>
 - **Open questions and dynamic tests not run:** <what requires a run in a full lab environment>
-- **Links to earlier modules:** <references to the `00-mapa-frameworka.md` map and to modules studied earlier>
+- **Links to earlier modules:** <references to the `00-framework-map.md` map and to modules studied earlier>
 - **Candidates for the next stage:** <related modules from the map suggested for the next analysis>
 
 ---
