@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+node="${NODE_BIN:-node}"
+if [ ! -x "$node" ]; then
+    node=$(command -v node)
+fi
+
+export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.t3/userdata/pi-openrouter}"
+mkdir -p -m 700 -- "$PI_CODING_AGENT_DIR"
+
+exec "$node" "$root/runtime/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js" "$@"

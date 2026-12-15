@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run Shannon against the local DeepSeek endpoint (see shannon-models.json).
+# Set SHANNON_DIR to your Shannon checkout (the directory containing ./shannon).
+set -euo pipefail
+: "${SHANNON_DIR:?Set SHANNON_DIR to your Shannon checkout}"
+cd "$SHANNON_DIR"
+args=("$@")
+if [[ "${1:-}" == start ]]; then
+  has_models=0
+  for arg in "$@"; do
+    case "$arg" in --models-config|--models-config=*) has_models=1 ;; esac
+  done
+  if [[ "$has_models" == 0 ]]; then
+    args+=(--models-config "$PWD/models.deepseek.json")
+  fi
+fi
+exec ./shannon "${args[@]}"

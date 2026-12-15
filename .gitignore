@@ -1,0 +1,44 @@
+# secrets
+.env
+*.env
+!*.env.example
+.aws/
+.codex/
+.agents/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+*.ppk
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+cookies.txt
+
+# local state / runtime
+__pycache__/
+*.pyc
+agent/
+.run/
+.instance*
+*.sqlite
+*.sqlite-*
+known_hosts
+
+# node / deps
+node_modules/
+
+# misc
+**/.DS_Store
+*.lock
+
+# Vast.ai / local-model runtime artifacts (instance IDs, host keys, session dumps)
+.preserved-instance*
+stopped-*.json
+verification-*.json
+.candidate.json
+.migration.json
+t3-code/runtime/node_modules/

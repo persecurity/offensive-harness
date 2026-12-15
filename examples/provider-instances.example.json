@@ -1,0 +1,83 @@
+{
+  "defaultModelSelection": {
+    "instanceId": "codex",
+    "model": "gpt-5.6-sol"
+  },
+  "providerInstances": {
+    "grok": {
+      "driver": "grok",
+      "displayName": "Grok Build",
+      "enabled": true,
+      "config": {
+        "binaryPath": "/ABS/PATH/TO/offensive-harness/harnesses/grok/grok-harness"
+      }
+    },
+    "codex": {
+      "driver": "codex",
+      "displayName": "Codex",
+      "enabled": true,
+      "config": {
+        "binaryPath": "/usr/lib/chatgpt/resources/codex",
+        "homePath": "${HOME}/.codex",
+        "customModels": [
+          {
+            "slug": "gpt-5.6-sol",
+            "name": "GPT-5.6-Sol"
+          }
+        ]
+      }
+    },
+    "openrouter": {
+      "driver": "pi",
+      "displayName": "OpenRouter",
+      "enabled": true,
+      "environment": [
+        {
+          "name": "PI_CODING_AGENT_DIR",
+          "value": "${HOME}/.t3/userdata/pi-openrouter",
+          "sensitive": false
+        },
+        {
+          "name": "OPENROUTER_API_KEY",
+          "value": "",
+          "sensitive": true
+        }
+      ],
+      "config": {
+        "binaryPath": "/ABS/PATH/TO/offensive-harness/harnesses/openrouter/pi-openrouter"
+      }
+    },
+    "vast": {
+      "driver": "pi",
+      "displayName": "DeepSeek — Vast.ai",
+      "enabled": true,
+      "config": {
+        "enabled": true,
+        "binaryPath": "/ABS/PATH/TO/offensive-harness/t3-code/pi-vast",
+        "launchArgs": "--provider vast --model deepseek-local",
+        "customModels": [
+          {
+            "slug": "vast/deepseek-local",
+            "name": "DeepSeek V4.1 Flash — Vast.ai"
+          }
+        ]
+      }
+    },
+    "vast-glm": {
+      "driver": "pi",
+      "displayName": "GLM-5.3 — Vast.ai",
+      "enabled": true,
+      "config": {
+        "enabled": true,
+        "binaryPath": "/ABS/PATH/TO/offensive-harness/t3-code/pi-vast",
+        "launchArgs": "--provider vast-glm --model glm-abliterated",
+        "customModels": [
+          {
+            "slug": "vast-glm/glm-abliterated",
+            "name": "GLM-5.3 — Vast.ai"
+          }
+        ]
+      }
+    }
+  }
+}

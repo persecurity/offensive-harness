@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# T3 ACP launcher. Never write diagnostics to the protocol's stdout.
+set -euo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+GROK_BIN="${HARNESS_GROK_BIN:-$HOME/.grok/bin/grok}"
+case "${1:-}" in
+  agent)
+    readiness=0
+    "$ROOT/ensure-harness.sh" --status-exit-code >&2 || readiness=$?
+    case "$readiness" in
+      0) unset HARNESS_GRAPHITI_UNAVAILABLE ;;
+      10) export HARNESS_GRAPHITI_UNAVAILABLE=1 ;;
+      *) exit "$readiness" ;;
+    esac
+    ;;
+esac
+exec "$GROK_BIN" "$@"

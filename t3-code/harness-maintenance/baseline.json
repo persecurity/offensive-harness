@@ -1,0 +1,11 @@
+{
+  ".env.example": "c2178f0d873366b81c1342c2313156cf0fe60f7c4c5b4836ff3ca58c1c22db91",
+  "ensure-harness.sh": "424731ebf5ea3778e9bfbb7d5e549d432b0ab5d6b52ae70945abbb4434b68449",
+  "strix_integration.py": "4ba65d10e05a9d3c81abf178bb3fc322226376292c2f20f84de37c6e338354b1",
+  "hexstrix/planning.py": "3e26811351386a6561de43f7c22271a9ba0d6468d65ba4dad1d9e1ac606b4ad4",
+  "hexstrix/storage.py": "477ff9a9f44ab6f4e2e988fc79249d130e3422d6feb46da3431ee5af5602dc2f",
+  "scripts/engagement.py": "e3737fbf1051211b8446bb9ca9fd4a541d87dceede569dfe4c64823616f495e1",
+  "scripts/validate-memory.py": null,
+  "tests/test_harness_runtime.py": "1f5f7e117fc185e338f9846a53e8a7348186b14774886a09e8ac91a0a96d015f",
+  "tests/test_model_accounting.py": null
+}

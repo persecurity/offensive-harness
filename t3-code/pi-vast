@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Launch T3's isolated Pi agent with the existing Vast llama-server key."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+node = os.environ.get("NODE_BIN") or shutil.which("node")
+if not node:
+    sys.exit("Pi requires Node.js >=22.19.")
+
+environment = os.environ.copy()
+# Secrets live in models/.env (git-ignored); override with VAST_ENV_FILE.
+env_file = Path(os.environ.get("VAST_ENV_FILE", ROOT.parent / "models" / ".env"))
+if env_file.is_file():
+    for line in env_file.read_text().splitlines():
+        if line.startswith("LLAMA_API_KEY="):
+            environment["LLAMA_API_KEY"] = line.split("=", 1)[1].strip().strip("\"'")
+if not environment.get("LLAMA_API_KEY"):
+    sys.exit(f"Missing LLAMA_API_KEY in {env_file}")
+
+agent = ROOT / "agent"
+agent.mkdir(mode=0o700, exist_ok=True)
+# Keep sessions separate from any existing Pi configuration. No secret is copied.
+shutil.copyfile(ROOT / "models.json", agent / "models.json")
+environment["PI_CODING_AGENT_DIR"] = str(agent)
+environment["PATH"] = str(Path(node).parent) + os.pathsep + environment.get("PATH", "")
+# Keep readiness messages off stdout because T3 uses the Pi RPC protocol.
+args = sys.argv[1:]
+utility_commands = {"mcp", "auth", "config", "install", "remove", "update", "list"}
+utility_flags = {"--version", "-v", "--help", "-h", "--list-models"}
+is_utility = bool(args and args[0] in utility_commands) or bool(utility_flags.intersection(args))
+harness = os.environ.get("HARNESS_ENSURE_SCRIPT")
+# Optional readiness check (HexStrike / Graphiti). Set HARNESS_ENSURE_SCRIPT to the
+# ensure-harness.sh inside your HexStrike tree; skipped when unset or missing.
+if not is_utility and harness and Path(harness).is_file():
+    try:
+        readiness = subprocess.run(
+            [harness, "--status-exit-code"], env=environment,
+            stdout=sys.stderr, stderr=sys.stderr, timeout=360,
+        ).returncode
+    except (OSError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"Harness preflight failed: {error}")
+    if readiness == 0:
+        environment.pop("HARNESS_GRAPHITI_UNAVAILABLE", None)
+    elif readiness == 10:
+        environment["HARNESS_GRAPHITI_UNAVAILABLE"] = "1"
+    else:
+        sys.exit(readiness if readiness > 0 else 1)
+cli = ROOT / "runtime/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+os.execve(str(node), [str(node), str(cli), *sys.argv[1:]], environment)

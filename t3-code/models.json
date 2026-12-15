@@ -1,0 +1,62 @@
+{
+  "providers": {
+    "vast": {
+      "baseUrl": "http://127.0.0.1:18080/v1",
+      "api": "openai-completions",
+      "apiKey": "${LLAMA_API_KEY}",
+      "models": [
+        {
+          "id": "deepseek-local",
+          "name": "DeepSeek V4.1 Flash \u2014 Vast.ai",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 65536,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "maxTokensField": "max_tokens"
+          }
+        }
+      ]
+    },
+    "vast-glm": {
+      "baseUrl": "http://127.0.0.1:18090/v1",
+      "api": "openai-completions",
+      "apiKey": "${LLAMA_API_KEY}",
+      "models": [
+        {
+          "id": "glm-abliterated",
+          "name": "GLM-5.3 \u2014 Vast.ai",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 393216,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "compat": {
+            "supportsStore": false,
+            "supportsDeveloperRole": false,
+            "supportsReasoningEffort": false,
+            "maxTokensField": "max_tokens"
+          }
+        }
+      ]
+    }
+  }
+}

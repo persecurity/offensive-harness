@@ -1,0 +1,117 @@
+# T3 runtime and state
+
+This copy supports Codex in T3 Code.
+Use `$pentest-ops-brain` to load the skill explicitly.
+
+## Dependency checks
+
+1. Define the harness path and command helper in each new shell.
+
+```bash
+ROOT="${HEXSTRIKE_ROOT:-/ABS/PATH/TO/hexstrike-ai}"
+eng() { python3 "$ROOT/scripts/engagement.py" "$@"; }
+"$ROOT/ensure-harness.sh" --status-exit-code
+```
+
+The preflight retries once. Exit `0` means ready; `10` means HexStrike is available without Graphiti; `1` means a required component failed.
+Exit `10` permits work with local state when Graphiti is unavailable.
+Without `--status-exit-code`, degraded readiness also returns `0` with a SessionStart warning.
+
+2. Find the available `hexstrike-ai` and `graphiti-memory` tools in the Codex tool catalog.
+3. Use tool discovery when available.
+4. Invoke tools with their returned names and schemas.
+5. Check available Graphiti through `get_status`.
+6. Retry a failed session check once per check cycle within the recovery limits in `SKILL.md`.
+7. Report each dependency separately.
+8. Continue only steps whose dependencies are available.
+
+HTTP `/health` and a separate preflight client do not prove that the agent's MCP connection works.
+Do not repeat repairs indefinitely. Missing Graphiti does not block local state or tests.
+
+## Engagement
+
+1. Create a new engagement for each new test.
+
+```bash
+eng init --scope '<host-or-URL>'
+```
+
+Repeat `--scope` for additional authorized targets.
+
+2. Preserve the returned `id` as `ID` and retain `group_id`.
+3. Show the ID, group, scope, exclusions, and unavailable dependencies.
+4. Initialize the graph when the database is available.
+
+```bash
+"$ROOT/graphiti-query.sh" --engagement "$ID" init
+eng checkpoint --engagement "$ID" --phase recon --next-step '<next-step>'
+```
+
+A new engagement uses a separate graph, even for the same host.
+Explicit reuse of a legacy graph uses `eng init --scope '<scope>' --group '<legacy-group>'`.
+Do not import host memory automatically or use the obsolete `init <host>` form.
+
+5. Resume an existing engagement through its explicit ID.
+
+```bash
+eng status --engagement "$ID"
+```
+
+6. Review its budget and available graph facts before continuation.
+
+`$ROOT/.run/engagements.sqlite` is the state source. `scope_json` records scope but does not restrict traffic.
+
+## Checkpoints and findings
+
+1. Save the current phase and next step before extended work or context compaction.
+2. Record each result with its evidence references.
+
+```bash
+eng checkpoint --engagement "$ID" --phase validation --next-step '<next-step>'
+eng record --engagement "$ID" --finding '<F-ID>' --hypothesis '<description>' --status observed --evidence '<path>'
+```
+
+Valid phases are `recon`, `validation`, `reporting`, `complete`, and `paused`.
+Use the status definitions in `SKILL.md`. Both `reproduced` and `confirmed` require evidence.
+
+## Graphiti
+
+1. Check the discovered tool schema before each new operation type.
+2. Use `group_ids: [group_id]` for `search_nodes` and `search_memory_facts`.
+3. Use `group_id` for `add_memory` and `add_triplet`.
+
+Never use the default `hexstrike` group.
+Local queries do not require a model and do not create a graph:
+
+```bash
+"$ROOT/graphiti-query.sh" --engagement "$ID" search '<phrase>'
+"$ROOT/graphiti-query.sh" --engagement "$ID" host
+"$ROOT/graphiti-query.sh" --engagement "$ID" facts '<phrase>'
+```
+
+Use `--limit 50 --offset 50` for pagination when needed.
+
+## Deferred synchronization
+
+1. Save findings and evidence locally when Graphiti is unavailable.
+2. Prepare redacted MCP arguments in a JSON file.
+3. Queue the operation.
+
+```bash
+eng queue --engagement "$ID" --tool add_memory --arguments-file '<file.json>'
+eng outbox --engagement "$ID"
+```
+
+The queue also supports `add_triplet`, validates the group, and removes local duplicates.
+
+4. Submit queued operations when MCP becomes available.
+5. Acknowledge an item only after a successful MCP call.
+
+```bash
+eng ack --engagement "$ID" --item '<number>'
+```
+
+Graph ingestion is asynchronous. A successful call does not prove that the fact is already searchable.
+
+6. Check the graph before retrying an operation whose submission succeeded but acknowledgement failed.
+7. Preserve an unresolved item when its delivery status remains uncertain.

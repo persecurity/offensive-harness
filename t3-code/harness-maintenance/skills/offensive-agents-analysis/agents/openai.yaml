@@ -1,0 +1,3 @@
+interface:
+  display_name: "Offensive Agents Analysis"
+  short_description: "Analysis of AI agent modules, evidence, and traces"
