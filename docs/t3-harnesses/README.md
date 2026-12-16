@@ -47,3 +47,4 @@ Also present in `t3-code/models.json` but not the focus of this doc:
 - HITL before loud or irreversible actions.
 - Client or production data must not go to uncensored / third-party model gateways.
 - Keep `.env`, `~/.t3/userdata/secrets`, Codex home, and instance JSON out of git.
+
