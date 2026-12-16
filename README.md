@@ -1,10 +1,6 @@
 # Offensive Harness
 
-AI coding-agent harnesses for **authorized security testing and labs**.
-
-This repository packages three T3 Code operator harnesses (Grok, ChatGPT / Sol 5.6, OpenRouter),
-the shared T3 maintenance tooling, and the offensive skill packs used for AI-assisted
-pentest coaching with HexStrike / Strix style workflows.
+AI coding-agent harnesses for authorized security testing and labs: T3 Code harnesses for Grok, ChatGPT / Sol 5.6, and OpenRouter, shared maintenance tooling, offensive skill packs, and Vast.ai local DeepSeek / GLM tooling.
 
 ## Authorized use
 
@@ -44,6 +40,7 @@ Needs `VAST_API_KEY` in a git-ignored `models/.env`.
 ```
 offensive-harness/
   README.md
+  LICENSE
   .gitignore
   docs/t3-harnesses/          # Grok / Sol 5.6 / OpenRouter setup notes + example provider JSON
   docs/vast-ai-local-models/  # Vast.ai + DeepSeek / GLM guide
@@ -95,7 +92,4 @@ Maintained by [persecurity](https://github.com/persecurity).
 
 ## License
 
-This repository does **not** include a `LICENSE` file. Until the maintainer adds one,
-no open-source license is granted and default copyright applies. Do not treat the
-missing license as permission to reuse the code. The maintainer still needs to choose
-a license before (or when) the repository is made public.
+This project is licensed under the [MIT License](LICENSE).
