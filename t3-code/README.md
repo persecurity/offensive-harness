@@ -111,3 +111,4 @@ Check connections without calling the model:
 
 An unavailable Burp server can still exit `1` when the harness connections are fine.
 Check `hexstrike-ai` and `graphiti-memory` separately.
+
