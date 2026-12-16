@@ -76,16 +76,6 @@ offensive-harness/
    set `OPENROUTER_API_KEY`, select **OpenRouter**.
 6. Load skills from `skills/` and `t3-code/harness-maintenance/skills/` as needed.
 
-## Secrets
-
-No secrets live in this repo. Ignored by git (see `.gitignore`): `.env` / `*.env`
-(except `*.env.example`), private-key filenames, `.aws/`, `.codex/`, `.agents/`,
-`agent/` runtime, `.run/`, `.instance*`, `*.sqlite`, `known_hosts`, and `node_modules/`.
-
-Never add real API keys (`OPENROUTER_API_KEY`, `LLAMA_API_KEY`, `VAST_API_KEY`, Grok/xAI tokens),
-session databases, or customer evidence. Example env templates (`*.env.example`) use
-`REPLACE_ME` / empty values only.
-
 ## Author
 
 Maintained by [persecurity](https://github.com/persecurity).
