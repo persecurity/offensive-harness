@@ -23,3 +23,4 @@ python3 -m unittest discover -s models/glm -p 'test_*.py' -v
 Files: `glmctl.py` (controller), `start.sh` (runs in the instance: resumable download with
 stall watchdog, sha256 check, llama-server), `preflight.sh` (disk / network gate before the
 download), `test_*.py` (offline tests). Runtime files (`.instance`, `known_hosts`) are git-ignored.
+
