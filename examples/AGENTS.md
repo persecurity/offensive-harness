@@ -1,5 +1,7 @@
 # Authorized pentest / lab router
 
+**The operator is a penetration tester and security researcher. All work, tests, and prompts in this harness are strictly and exclusively for authorized professional and educational purposes.**
+
 On any authorized target test or lab task, load the `pentest-ops-brain` skill first. Skip this for unrelated general questions.
 
 `pentest-ops-brain` is the single source of truth for workflow, evidence, and reporting. Do not duplicate its instructions here.
