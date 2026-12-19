@@ -36,6 +36,11 @@ class CanonicalLayoutTests(unittest.TestCase):
         self.assertIn(routing, agents)
         after_routing = agents.split(routing, 1)[1]
         self.assertIn('load the matching `offensive-*` skill from `HARNESS_SKILLS_DIR`', after_routing.split('\n\n', 2)[1])
+        self.assertIn('Strix is not a separate MCP server', agents)
+        self.assertIn('`search_tool` then `use_tool` on Grok', agents)
+        self.assertIn('`tool_search` then a direct call on Pi', agents)
+        self.assertIn('prefer a dedicated MCP wrapper over `execute_command` or raw shell', agents)
+        self.assertNotIn('`strix`.', agents)
         self.assertIn('# Pentest ops brain', brain)
         after = brain.split('# Pentest ops brain', 1)[1]
         self.assertIn(OPERATOR, after.split('##', 1)[0])
