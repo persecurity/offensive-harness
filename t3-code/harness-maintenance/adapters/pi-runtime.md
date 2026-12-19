@@ -15,6 +15,8 @@ eng() { python3 "$ROOT/scripts/engagement.py" "$@"; }
 
 The preflight retries once. Exit `0` means ready; `10` means HexStrike is available without Graphiti; `1` means a required component failed.
 The T3 launcher accepts `10` with `HARNESS_GRAPHITI_UNAVAILABLE=1`.
+`pi-vast` runs `$HEXSTRIKE_ROOT/ensure-harness.sh` before each new session when that file is present.
+`HARNESS_ENSURE_SCRIPT` overrides the path. `HARNESS_ENSURE=0` skips the check.
 Without `--status-exit-code`, degraded readiness also returns `0` with a SessionStart warning.
 
 2. Discover `hexstrike-ai` and `graphiti-memory` through Pi `tool_search`.

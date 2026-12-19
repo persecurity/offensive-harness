@@ -79,7 +79,12 @@ https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-pi.md
 
 Both models use the `pi-vast` launcher and `agent/mcp.json`.
 The launcher checks HexStrike and Graphiti with the same `ensure-harness.sh` that Grok uses.
-Set `HARNESS_ENSURE_SCRIPT` to that script. Preflight runs before each new session.
+Preflight runs before each new session when that script is present.
+By default the launcher uses `$HEXSTRIKE_ROOT/ensure-harness.sh`.
+`maintain.py install` copies the script into the HexStrike tree, where it can find `.venv` and `scripts/`.
+Set `HARNESS_ENSURE_SCRIPT` to override the path.
+Set `HARNESS_ENSURE=0` to skip the check.
+If HexStrike is not installed, or `ensure-harness.sh` is missing from the HexStrike tree, the launcher skips preflight.
 `--version`, `--help`, `--list-models`, and `mcp` skip preflight.
 Diagnostics go to stderr so the RPC protocol on stdout stays intact.
 
@@ -89,7 +94,7 @@ Grok, Pi, and Codex share one skill and have separate tool-discovery notes.
 Configuration, statistics, and memory validation are described in
 [harness maintenance](harness-maintenance/README.md).
 
-Missing HexStrike blocks session start.
+When preflight runs, missing HexStrike blocks session start.
 Missing Graphiti still starts the session with `HARNESS_GRAPHITI_UNAVAILABLE=1`.
 In that mode the skill uses local state and a sync queue.
 
@@ -102,6 +107,12 @@ Its instructions use Pi tool names.
 
 `/reload` refreshes the skill and MCP config in an existing Pi session.
 A full launcher preflight needs a new session.
+
+Launcher tests:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
 
 Check connections without calling the model:
 

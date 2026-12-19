@@ -53,6 +53,8 @@ ROOT="${HEXSTRIKE_ROOT:-/ABS/PATH/TO/hexstrike-ai}"
 The persistent user units are `t3-hexstrike-api.service` and `t3-graphiti-mcp.service`.
 They start with the user service manager and restart after a failure.
 The launcher checks dependencies without starting extra service processes.
+Pi Vast sessions run `$HEXSTRIKE_ROOT/ensure-harness.sh` by default.
+`HARNESS_ENSURE_SCRIPT` overrides that path. `HARNESS_ENSURE=0` skips the check.
 Exit code `10` means HexStrike is up and Graphiti is not.
 Exit code `1` means HexStrike is not available.
 Launcher diagnostics go to stderr.

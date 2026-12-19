@@ -266,8 +266,10 @@ Do not run a manual `tunnel` on the same ports while a service is active.
    `maxTokens 393216`. If you rented GLM with `--128k`, set GLM to `131072` / `32768` in
    `models.json` and start a new Pi session.
 4. `pi-vast` copies `models.json` into its git-ignored `t3-code/agent/` directory, loads
-   `LLAMA_API_KEY` from `models/.env`, and optionally runs a HexStrike readiness
-   check if `HARNESS_ENSURE_SCRIPT` points at your `ensure-harness.sh`.
+   `LLAMA_API_KEY` from `models/.env`, and runs the HexStrike / Graphiti readiness
+   check when `$HEXSTRIKE_ROOT/ensure-harness.sh` is present.
+   `HARNESS_ENSURE_SCRIPT` overrides that path. `HARNESS_ENSURE=0` skips the check.
+   If HexStrike is not installed, preflight is skipped.
 5. Sanity checks without calling a model: `./pi-vast --version`, `./pi-vast --list-models vast`.
 6. Start the tunnel (section 5), then pick **DeepSeek — Vast.ai** or **GLM-5.3 — Vast.ai** in T3.
 
