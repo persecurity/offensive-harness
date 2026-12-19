@@ -14,8 +14,18 @@ import tomllib
 
 HERE = Path(__file__).resolve().parent
 T3 = HERE.parent
+REPO = T3.parent
+CANONICAL_SHARED = REPO / 'shared'
+CANONICAL_SKILL = CANONICAL_SHARED / 'skills' / 'pentest-ops-brain'
 PUBLIC_KEYS = {'HEXSTRIKE_RECON_MODEL', 'HEXSTRIKE_PLANNING_MODEL', 'STRIX_LLM',
                'GRAPHITI_MODEL', 'EMBEDDER_MODEL', 'GRAPHITI_PORT', 'HEXSTRIKE_SERVER'}
+
+
+def shared_skill_dir():
+    """Return the canonical pentest-ops-brain directory, with a legacy fallback."""
+    if (CANONICAL_SKILL / 'SKILL.md').is_file():
+        return CANONICAL_SKILL
+    return HERE / 'shared-skill'
 
 
 def resolve_root(root=None):
@@ -136,10 +146,11 @@ def install():
         'pi': T3 / 'agent/skills/pentest-ops-brain',
         'codex': T3 / 'codex-skills/pentest-ops-brain',
     }
+    skill = shared_skill_dir()
     for adapter, directory in skill_dirs.items():
-        link(HERE / 'shared-skill/SKILL.md', directory / 'SKILL.md')
+        link(skill / 'SKILL.md', directory / 'SKILL.md')
         for name in ['strix.md', 'budget.md', 'maintenance.md']:
-            link(HERE / 'shared-skill/references' / name, directory / 'references' / name)
+            link(skill / 'references' / name, directory / 'references' / name)
         link(HERE / 'adapters' / f'{adapter}-runtime.md', directory / 'references/runtime.md')
 
     # Synchronize MCP endpoints from the same public settings.
@@ -203,7 +214,7 @@ def report():
                                 ('pi', T3 / 'agent/skills/pentest-ops-brain'),
                                 ('codex', T3 / 'codex-skills/pentest-ops-brain')]:
         result['skills'][adapter] = {
-            'shared': (directory / 'SKILL.md').resolve() == (HERE / 'shared-skill/SKILL.md'),
+            'shared': (directory / 'SKILL.md').resolve() == (shared_skill_dir() / 'SKILL.md').resolve(),
             'runtime': str((directory / 'references/runtime.md').resolve())}
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

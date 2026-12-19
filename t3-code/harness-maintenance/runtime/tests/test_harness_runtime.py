@@ -12,10 +12,26 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(__file__).resolve().parents[1]
+FIXTURES=Path(__file__).resolve().parent/'fixtures'
+REPO=ROOT.parents[2]
+sys.path.insert(0,str(FIXTURES))
 sys.path.insert(0,str(ROOT/'scripts'))
 from engagement import connect
 
-spec=importlib.util.spec_from_file_location('query',ROOT/'scripts/graphiti-query.py')
+def runtime_or_fixture(*parts):
+    candidate=ROOT.joinpath(*parts)
+    if candidate.exists():
+        return candidate
+    fixture=FIXTURES.joinpath(parts[-1])
+    if fixture.exists():
+        return fixture
+    repo_candidate=REPO.joinpath(*parts)
+    if repo_candidate.exists():
+        return repo_candidate
+    return candidate
+
+query_path=runtime_or_fixture('scripts','graphiti-query.py')
+spec=importlib.util.spec_from_file_location('query',query_path)
 query=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(query)
 
@@ -27,7 +43,8 @@ class EngagementTests(unittest.TestCase):
         self.db=Path(self.temp.name)/'state.sqlite'
 
     def cli(self,*args,ok=True):
-        result=subprocess.run([sys.executable,str(ROOT/'scripts/engagement.py'),'--db',str(self.db),*args],text=True,capture_output=True)
+        env={**os.environ,'PYTHONPATH':os.pathsep.join([str(FIXTURES),str(ROOT),os.environ.get('PYTHONPATH','')])}
+        result=subprocess.run([sys.executable,str(ROOT/'scripts/engagement.py'),'--db',str(self.db),*args],text=True,capture_output=True,env=env)
         self.assertEqual(result.returncode,0 if ok else 2,result.stderr)
         return json.loads(result.stdout) if ok else result.stderr
 
@@ -109,7 +126,10 @@ class LauncherTests(unittest.TestCase):
     def launch(self,code,args):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
-            launcher=root/'grok-harness';launcher.write_bytes((ROOT/'grok-harness').read_bytes());launcher.chmod(0o700)
+            source=ROOT/'grok-harness'
+            if not source.exists():
+                source=REPO/'harnesses/grok/grok-harness'
+            launcher=root/'grok-harness';launcher.write_bytes(source.read_bytes());launcher.chmod(0o700)
             preflight=root/'ensure-harness.sh'
             preflight.write_text(f'#!/bin/sh\necho readiness\nexit {code}\n');preflight.chmod(0o700)
             native=root/'native';native.write_text('#!/bin/sh\necho native\n');native.chmod(0o700)
@@ -190,7 +210,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(calls,['check-hexstrike','check-graphiti'])
 
     def test_graphiti_exception_does_not_skip_hexstrike_protocol_check(self):
-        spec=importlib.util.spec_from_file_location('preflight',ROOT/'scripts/check-harness-mcp.py')
+        spec=importlib.util.spec_from_file_location('preflight',runtime_or_fixture('scripts','check-harness-mcp.py'))
         module=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         with patch.object(module,'check_hexstrike',new_callable=AsyncMock) as hex_check, \

@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
 node = os.environ.get("NODE_BIN") or shutil.which("node")
 if not node:
     sys.exit("Pi requires Node.js >=22.19.")
@@ -27,6 +28,12 @@ agent.mkdir(mode=0o700, exist_ok=True)
 shutil.copyfile(ROOT / "models.json", agent / "models.json")
 environment["PI_CODING_AGENT_DIR"] = str(agent)
 environment["PATH"] = str(Path(node).parent) + os.pathsep + environment.get("PATH", "")
+# Consume the canonical shared prompt and skills when this launcher still lives in the repo.
+shared = REPO / "shared"
+if (shared / "AGENTS.md").is_file() and (shared / "skills").is_dir():
+    environment.setdefault("HARNESS_SHARED_ROOT", str(shared))
+    environment.setdefault("HARNESS_AGENTS_MD", str(shared / "AGENTS.md"))
+    environment.setdefault("HARNESS_SKILLS_DIR", str(shared / "skills"))
 # Keep readiness messages off stdout because T3 uses the Pi RPC protocol.
 args = sys.argv[1:]
 utility_commands = {"mcp", "auth", "config", "install", "remove", "update", "list"}

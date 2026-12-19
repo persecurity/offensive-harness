@@ -71,7 +71,8 @@ journalctl --user -u t3-hexstrike-api -u t3-graphiti-mcp -n 40
 
 ## Shared skill
 
-`shared-skill/SKILL.md` and the shared references have one copy.
+`shared/skills/pentest-ops-brain/` is the canonical copy.
+`shared-skill/` is a compatibility symlink to that directory.
 Grok, Pi, and Codex use links to those files.
 `adapters/` holds tool-discovery notes for each agent.
 The shared instructions keep the existing scope, evidence, and approval rules.
@@ -82,7 +83,8 @@ Direct Graphiti calls still have to follow the skill instructions.
 
 ## `offensive-*` skills
 
-`skills/` contains the offensive skill pack and its supporting files.
+The canonical offensive skill pack lives in `shared/skills/`.
+`skills/` in this directory is a compatibility symlink to that pack.
 The repository stores ordinary files. A clone does not depend on a skill
 directory from another machine.
 `skills/offensive-cves/SKILL.md` is the dependency source for `pentest-ops-brain`.
@@ -164,6 +166,8 @@ Tests do not run scans or models.
 ```sh
 python3 -m unittest discover -s tests -v
 ```
+
+These tests also check canonical `shared/` wiring, `pi-openrouter` preflight, and `scripts/init-engagement.sh`.
 
 2. Run workspace, harness, and model-register tests inside the HexStrike environment.
 

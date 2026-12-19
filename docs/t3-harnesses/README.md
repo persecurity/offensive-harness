@@ -32,6 +32,8 @@ All paths below are relative to this repository (`offensive-harness/`).
 - **State dir:** `PI_CODING_AGENT_DIR=$HOME/.t3/userdata/pi-openrouter` (mode `700`).
 - **Secret:** set `OPENROUTER_API_KEY` in the T3 provider environment (sensitive) or your shell; never in git.
 - **Models:** discovered into `models-store.json` under the state dir (local only).
+- **Readiness:** same discovery order as Pi Vast: default `$HEXSTRIKE_ROOT/ensure-harness.sh`,
+  `HARNESS_ENSURE_SCRIPT` override, `HARNESS_ENSURE=0` opt-out. Missing HexStrike script skips preflight.
 - **Shared adapters:** `t3-code/harness-maintenance/adapters/pi-runtime.md`
 
 ## Related local providers (optional)
@@ -43,11 +45,12 @@ Also present in `t3-code/models.json` but not the focus of this doc:
 
 ## Workspace router
 
-Copy [`examples/AGENTS.md`](../../examples/AGENTS.md) into an engagement or lab workspace
-opened in T3 Code. The file tells Grok, Codex, and Pi/OpenRouter/Vast to load
-`pentest-ops-brain` for authorized target tests, discover `hexstrike-ai`,
-`graphiti-memory`, `burp`, and `strix` before raw shell fallbacks, and keep scope
-plus HITL approval in force.
+The canonical workspace router is [`shared/AGENTS.md`](../../shared/AGENTS.md).
+[`examples/AGENTS.md`](../../examples/AGENTS.md) is a compatibility symlink to that file.
+Copy it into an engagement or lab workspace, or run `scripts/init-engagement.sh`,
+so Grok, Codex, and Pi/OpenRouter/Vast load `pentest-ops-brain` for authorized
+target tests, discover `hexstrike-ai`, `graphiti-memory`, `burp`, and `strix`
+before raw shell fallbacks, and keep scope plus HITL approval in force.
 
 ## Safety
 

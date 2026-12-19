@@ -21,7 +21,7 @@ detection budget of an authorized test). It is not guidance for hiding unauthori
 | --- | --- | --- | --- | --- |
 | **Grok Build** | `grok` | Grok | `harnesses/grok/grok-harness` | Strategist / HITL coach; checks HexStrike + Graphiti readiness via `ensure-harness.sh` |
 | **ChatGPT / Sol 5.6** | `codex` | `gpt-5.6-sol` | system Codex binary (`/usr/lib/chatgpt/resources/codex`) | Coding/ops agent; wrapper docs in `harnesses/chatgpt/` (no binary vendored) |
-| **OpenRouter** | `pi` | multi-model | `harnesses/openrouter/pi-openrouter` | Pi agent via OpenRouter gateway; needs `OPENROUTER_API_KEY` |
+| **OpenRouter** | `pi` | multi-model | `harnesses/openrouter/pi-openrouter` | Pi agent via OpenRouter gateway; needs `OPENROUTER_API_KEY`; runs `ensure-harness.sh` by default |
 
 Setup notes and sanitized provider JSON: [`docs/t3-harnesses/`](docs/t3-harnesses/) and
 [`examples/provider-instances.example.json`](examples/provider-instances.example.json).
@@ -55,12 +55,17 @@ offensive-harness/
     pi-vast                   # Pi launcher for vast / vast-glm providers
     install*.py               # T3 / GLM / tunnel installers
     burp-mcp-bridge.py        # Burp <-> MCP bridge
-    harness-maintenance/      # maintain.py, adapters/, runtime/, tests/, skills/ (offensive-* pack)
+    harness-maintenance/      # maintain.py, adapters/, runtime/, tests/; skills/ links to shared/skills
     codex-skills/             # Codex-side skill links (pentest-ops-brain)
+  shared/
+    AGENTS.md                 # canonical T3 workspace router
+    skills/                   # canonical pentest-ops-brain + offensive-* pack
   skills/
-    pentest-ops-brain/        # HITL pentest operations coach skill
+    pentest-ops-brain/        # symlink to shared/skills/pentest-ops-brain
+  scripts/
+    init-engagement.sh        # create runs/<id>/ with canonical AGENTS.md and local state
   examples/
-    AGENTS.md                         # drop-in T3 workspace router for pentest-ops-brain
+    AGENTS.md                         # symlink to shared/AGENTS.md
     provider-instances.example.json   # sanitized T3 providers, placeholder paths
 ```
 
@@ -75,10 +80,13 @@ offensive-harness/
    (see `harnesses/chatgpt/README.md`).
 5. **OpenRouter:** `npm install` the Pi runtime next to `pi-openrouter`,
    set `OPENROUTER_API_KEY`, select **OpenRouter**.
-6. Load skills from `skills/` and `t3-code/harness-maintenance/skills/` as needed.
-7. For an engagement or lab workspace opened in T3 Code, copy [`examples/AGENTS.md`](examples/AGENTS.md)
-   to that workspace as `AGENTS.md` so the agent loads `pentest-ops-brain` without a manual
-   `/pentest-ops-brain` invoke.
+6. Install the canonical skill pack from `shared/skills/` (`pentest-ops-brain` and `offensive-*`).
+   Legacy paths `skills/pentest-ops-brain` and `t3-code/harness-maintenance/skills` resolve there.
+7. For an engagement or lab workspace opened in T3 Code, run
+   `scripts/init-engagement.sh <engagement-id> --scope <target>` or copy
+   [`shared/AGENTS.md`](shared/AGENTS.md) (also available as [`examples/AGENTS.md`](examples/AGENTS.md))
+   into that workspace as `AGENTS.md` so the agent loads `pentest-ops-brain` without a manual
+   `/pentest-ops-brain` invoke. Engagement artifacts stay in git-ignored `runs/`.
 
 ## Author
 
