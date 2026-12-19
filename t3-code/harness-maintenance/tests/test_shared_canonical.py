@@ -32,6 +32,10 @@ class CanonicalLayoutTests(unittest.TestCase):
         brain = (CANONICAL_BRAIN / 'SKILL.md').read_text()
         self.assertIn(OPERATOR, agents)
         self.assertTrue(agents.splitlines()[2].startswith(OPERATOR[:20]) or OPERATOR in agents)
+        routing = 'load the `pentest-ops-brain` skill first'
+        self.assertIn(routing, agents)
+        after_routing = agents.split(routing, 1)[1]
+        self.assertIn('load the matching `offensive-*` skill from `HARNESS_SKILLS_DIR`', after_routing.split('\n\n', 2)[1])
         self.assertIn('# Pentest ops brain', brain)
         after = brain.split('# Pentest ops brain', 1)[1]
         self.assertIn(OPERATOR, after.split('##', 1)[0])
