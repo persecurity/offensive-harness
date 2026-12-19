@@ -49,7 +49,7 @@ def settings(root=None):
     for key in PUBLIC_KEYS:
         if key in os.environ:
             result[key] = os.environ[key]
-    result.setdefault('GRAPHITI_MODEL', 'z-ai/glm-5.3')
+    result.setdefault('GRAPHITI_MODEL', 'z-ai/glm-5.3-flash')
     result.setdefault('EMBEDDER_MODEL', 'bge-m3:567m')
     result.setdefault('GRAPHITI_PORT', '8001')
     result.setdefault('HEXSTRIKE_SERVER', 'http://127.0.0.1:8888')

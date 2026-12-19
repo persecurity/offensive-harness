@@ -6,8 +6,8 @@ Backend model choices stay as they are.
 | Role | Model |
 | --- | --- |
 | HexStrike analysis | `openrouter/deepseek/deepseek-v4.1-flash-1017` |
-| Strix | `openrouter/z-ai/glm-5.3` |
-| Graphiti | `z-ai/glm-5.3` |
+| Strix | `openrouter/z-ai/glm-5.3-flash` |
+| Graphiti | `z-ai/glm-5.3-flash` |
 | Embeddings | `bge-m3:567m` |
 
 The `.env` file in the HexStrike checkout remains the source of model settings and secrets.

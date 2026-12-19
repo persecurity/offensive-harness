@@ -59,6 +59,20 @@ class ConfigTests(unittest.TestCase):
             values = maintain.settings(root)
             self.assertNotIn('private-value', json.dumps(values))
             self.assertEqual(values['STRIX_LLM'], 'fixture/model')
+            self.assertEqual(values['GRAPHITI_MODEL'], 'z-ai/glm-5.3-flash')
+
+    def test_graphiti_and_strix_defaults_use_glm_flash(self):
+        example = (BASE / 'runtime' / '.env.example').read_text()
+        self.assertIn('STRIX_LLM=openrouter/z-ai/glm-5.3-flash', example)
+        self.assertIn('GRAPHITI_MODEL=z-ai/glm-5.3-flash', example)
+        self.assertNotIn('\nSTRIX_LLM=openrouter/z-ai/glm-5.3\n', example)
+        self.assertNotIn('\nGRAPHITI_MODEL=z-ai/glm-5.3\n', example)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.env').write_text('STRIX_LLM=openrouter/z-ai/glm-5.3-flash\n')
+            values = maintain.settings(root)
+            self.assertEqual(values['GRAPHITI_MODEL'], 'z-ai/glm-5.3-flash')
+            self.assertEqual(values['STRIX_LLM'], 'openrouter/z-ai/glm-5.3-flash')
 
     def test_units_quote_spaces_and_percent_specifiers(self):
         text = maintain.unit_text('graphiti', Path('/tmp/path with spaces/100%'))
