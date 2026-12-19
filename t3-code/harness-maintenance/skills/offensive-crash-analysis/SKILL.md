@@ -1,6 +1,6 @@
 ---
 name: offensive-crash-analysis
-description: "Week 4 exploit development curriculum. Crash triage and analysis methodology: WinDbg/GDB analysis, ASAN/MSAN output interpretation, exploitability assessment, register/stack trace reading, root cause identification. Use when analyzing crash dumps, assessing exploitability, or understanding fuzzer-generated crashes. Trigger phrases: crash analysis, crash triage, WinDbg, GDB, ASAN, MSAN, exploitability, stack trace, register dump, segfault, null deref, access violation, week 4"
+description: "Week 4 crash triage: WinDbg/GDB, ASAN/MSAN, exploitability, registers, stack traces, root cause. Use when analyzing crash dumps or fuzzer crashes."
 ---
 
 # SKILL: Week 4: Crash Analysis and Exploitability Assessment

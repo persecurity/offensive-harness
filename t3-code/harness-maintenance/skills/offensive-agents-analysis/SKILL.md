@@ -1,6 +1,6 @@
 ---
 name: offensive-agents-analysis
-description: Analyze frameworks of autonomous offensive AI agents, for example ARTEX or CyberStrikeAI, module by module as chosen by the user. Build component maps, analyze architecture, operation, and activity traces, and save results with reproducible verification procedures. Use for research on such frameworks, AI Red Teaming, Offensive LLM Orchestration, and DFIR analysis; not for ordinary pentest execution or a general application audit.
+description: "Analyze autonomous offensive AI agent frameworks (ARTEX, CyberStrikeAI) module by module: architecture, traces, and verification. Use for AI red teaming or DFIR of such frameworks, not ordinary pentest execution."
 ---
 
 # Offensive Agents Analysis

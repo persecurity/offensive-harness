@@ -1,24 +1,5 @@
-"""
-strix_integration.py — HexStrike <-> Strix handoff (Pattern C: Strix as an async HexStrike tool).
-
-Design contract (agreed in session):
-  - HexStrike MCP agent is the orchestrator "brain".
-  - After recon, the agent POSTs a StrixJob to /api/tools/strix.
-  - Strix runs as an async process; caller polls status; results are normalized
-    into StrixFinding[] and mapped back to HexStrike follow-up recon.
-
-Two halves of the boundary:
-  OUTBOUND (TargetProfile + AttackChain -> targets.txt + --instruction):
-      FULLY CONCRETE — derived from hexstrike_server.TargetProfile.to_dict()
-      and AttackChain.to_dict(). Stable today.
-  INBOUND  (strix_runs/<run> -> StrixFinding[]):
-      Parse the known vulnerabilities.json report index, retaining original
-      reports and marking imported findings as tool-reported / unverified.
-      Unknown formats remain provisional; unrelated metadata is never a finding.
-
-This module is self-contained: no imports from hexstrike_server, so it is safe
-to review and smoke-test in isolation (`python3 strix_integration.py`).
-Wiring into the Flask app is shown at the bottom (register_strix_routes).
+"""HexStrike-to-Strix handoff: plan a scoped StrixJob, launch it asynchronously,
+poll status, and normalize findings as tool-reported and unverified.
 """
 
 from __future__ import annotations
@@ -259,7 +240,7 @@ def select_targets(profile: Dict[str, Any], max_targets: int = 25) -> List[str]:
 
 def build_instruction(profile: Dict[str, Any],
                       chain: Optional[Dict[str, Any]] = None) -> str:
-    """Synthesize the --instruction brief from stack + suspected vectors."""
+    """Build the Strix --instruction brief from stack and suspected vectors."""
     parts: List[str] = []
 
     techs = profile.get("technologies") or []
@@ -920,13 +901,10 @@ def register_strix_routes(app, logger=None):
 
     @app.route("/api/tools/strix/plan", methods=["POST"])
     def strix_plan():
-        """HexStrike's job: turn recon output into the Strix target list.
+        """Plan a StrixJob from recon output without launching it.
 
-        Input:  {profile: <TargetProfile.to_dict()>,
-                 chain:   <AttackChain.to_dict()>   (optional),
-                 scope_allowlist: [...], scan_mode, source_ref}
-        Output: the planned StrixJob (targets + instruction), NOT launched.
-        Strix can check supplied evidence within the approved scope.
+        Input: profile, optional chain, scope_allowlist, scan_mode, source_ref.
+        Output: planned targets and instruction. Strix stays inside approved scope.
         """
         try:
             data = request.get_json(force=True, silent=True) or {}

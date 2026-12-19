@@ -60,6 +60,7 @@ offensive-harness/
   skills/
     pentest-ops-brain/        # HITL pentest operations coach skill
   examples/
+    AGENTS.md                         # drop-in T3 workspace router for pentest-ops-brain
     provider-instances.example.json   # sanitized T3 providers, placeholder paths
 ```
 
@@ -75,6 +76,9 @@ offensive-harness/
 5. **OpenRouter:** `npm install` the Pi runtime next to `pi-openrouter`,
    set `OPENROUTER_API_KEY`, select **OpenRouter**.
 6. Load skills from `skills/` and `t3-code/harness-maintenance/skills/` as needed.
+7. For an engagement or lab workspace opened in T3 Code, copy [`examples/AGENTS.md`](examples/AGENTS.md)
+   to that workspace as `AGENTS.md` so the agent loads `pentest-ops-brain` without a manual
+   `/pentest-ops-brain` invoke.
 
 ## Author
 

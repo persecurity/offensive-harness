@@ -1,6 +1,6 @@
 ---
 name: offensive-bluetooth-classic
-description: "Bluetooth Classic (BR/EDR) attack methodology — device discovery, service enumeration via SDP, LMP/L2CAP layer attacks, legacy PIN cracking (BlueBorne / KNOB), Bluetooth file-transfer abuse (BlueSnarfing legacy), unauthenticated profile abuse (HSP, HFP, OPP), and modern relevance against older industrial / automotive / accessory targets. Use when in-scope devices use Bluetooth Classic (Bluetooth ≤ 4.0 BR/EDR) — common in legacy car kits, industrial sensors, older medical devices, and audio accessories."
+description: "Bluetooth Classic (BR/EDR) attacks: SDP enum, LMP/L2CAP, PIN cracking, BlueBorne/KNOB, BlueSnarfing, unauthenticated HSP/HFP/OPP. Use when in-scope devices use Bluetooth Classic, including legacy car, industrial, or medical gear."
 ---
 
 # Bluetooth Classic (BR/EDR) Attacks

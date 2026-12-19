@@ -1,6 +1,6 @@
 ---
 name: offensive-file-upload
-description: "File upload vulnerability checklist: MIME type bypass, extension bypass, magic byte manipulation, path traversal in filenames, stored XSS via SVG/HTML upload, server-side processing attacks, and race conditions. Use for assessing file upload endpoints in web app pentests or bug bounty. Trigger phrases: file upload, MIME bypass, extension bypass, magic byte, path traversal upload, SVG XSS, polyglot, upload bypass, malicious upload, web shell upload"
+description: "File-upload tests: MIME/extension/magic-byte bypass, filename path traversal, SVG/HTML XSS, server-side processing, upload races, web shells. Use when assessing upload endpoints."
 ---
 
 # SKILL: File Upload Vulnerabilities

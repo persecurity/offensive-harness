@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Expose Burp's legacy SSE tools over stdio, with one initialization per side.
-
-Uses the MCP SDK already installed in the local Kali MCP environment. Unlike the
-old Java proxy, this bridge does not forward Pi's initialize request to an
-upstream session that has already been initialized.
-"""
+"""Forward Burp SSE MCP tools over stdio with independent init on each side."""
 
 import asyncio
 from datetime import timedelta

@@ -1,6 +1,6 @@
 ---
 name: offensive-shellcode
-description: "Shellcode development reference for offensive security engagements. Use when writing custom x86/x64 shellcode, implementing position-independent code (PIC), building shellcode loaders, evading AV/EDR detection, or converting PE files to shellcode. Covers null byte avoidance, API hashing, encoder/decoder patterns, staged vs stageless payloads, Windows PEB traversal, and cross-platform shellcode techniques."
+description: "Shellcode: x86/x64 PIC, null-byte avoidance, API hashing, encoders, staged payloads, PEB walking, PE-to-shellcode, loaders. Use when writing or analyzing custom shellcode."
 ---
 
 ## Shellcode Development Workflow

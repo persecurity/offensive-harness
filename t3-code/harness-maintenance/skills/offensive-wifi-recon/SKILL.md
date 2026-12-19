@@ -1,6 +1,6 @@
 ---
 name: offensive-wifi-recon
-description: "Wi-Fi reconnaissance methodology — adapter selection, monitor mode and packet injection setup, regulatory domain handling, multi-band airspace mapping, hidden SSID discovery, BSSID/ESSID/channel/PMF/encryption fingerprinting, client probe analysis, vendor OUI lookup, war-driving with Kismet/airodump-ng/Wigle, and structured airspace data capture for downstream attacks. Use at the start of any wireless engagement to build the target map before active attacks; covers 2.4 GHz, 5 GHz, and 6 GHz (Wi-Fi 6E) bands and adapter compatibility for each."
+description: "Wi-Fi recon: adapter/monitor mode, 2.4/5/6 GHz mapping, hidden SSIDs, BSSID/PMF/encryption fingerprint, probe analysis, Kismet/airodump-ng. Use at the start of a wireless engagement."
 ---
 
 # Wi-Fi Reconnaissance

@@ -1,6 +1,6 @@
 ---
 name: offensive-osint-methodology
-description: "Structured OSINT methodology framework: target definition, source selection, collection workflows, data correlation, timeline reconstruction, and reporting. Use to guide systematic OSINT campaigns or teach OSINT methodology. Trigger phrases: OSINT methodology, open source intelligence, target profiling, data correlation, OSINT workflow, intelligence collection, OSINT campaign, recon methodology"
+description: "OSINT process: target definition, source selection, collection, correlation, timelines, reporting. Use to run or teach a structured OSINT campaign."
 ---
 
 # SKILL: OSINT Methodology

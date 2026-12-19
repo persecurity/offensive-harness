@@ -1,6 +1,6 @@
 ---
 name: offensive-fast-checking
-description: "Speed-optimized offensive checklist for rapid assessment: quick-win vulnerability patterns, fast recon shortcuts, automated scanner configurations, and triage shortcuts. Use for time-boxed assessments, CTF-speed engagements, or initial rapid surface mapping. Trigger phrases: fast check, quick recon, rapid assessment, quick wins, fast triage, speed checklist, time-boxed, CTF, fast scan, quick vulnerability"
+description: "Time-boxed offensive checklist: quick-win bugs, fast recon, scanner configs, triage shortcuts. Use for rapid assessments, CTF-speed work, or initial surface mapping."
 ---
 
 # SKILL: Fast Testing Checklist

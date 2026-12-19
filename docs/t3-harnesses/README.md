@@ -41,6 +41,14 @@ Also present in `t3-code/models.json` but not the focus of this doc:
 - `vast` — DeepSeek V4.1 Flash on Vast.ai (`127.0.0.1:18080`)
 - `vast-glm` — GLM-5.3 on Vast.ai (`127.0.0.1:18090`)
 
+## Workspace router
+
+Copy [`examples/AGENTS.md`](../../examples/AGENTS.md) into an engagement or lab workspace
+opened in T3 Code. The file tells Grok, Codex, and Pi/OpenRouter/Vast to load
+`pentest-ops-brain` for authorized target tests, discover `hexstrike-ai`,
+`graphiti-memory`, `burp`, and `strix` before raw shell fallbacks, and keep scope
+plus HITL approval in force.
+
 ## Safety
 
 - Authorized labs / owned scope only.

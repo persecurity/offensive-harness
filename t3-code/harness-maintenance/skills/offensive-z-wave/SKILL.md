@@ -1,6 +1,6 @@
 ---
 name: offensive-z-wave
-description: "Z-Wave attack methodology — sniffing with Z-Force / EZ-Wave / RTL-SDR + ZniffMobile, S0 (legacy) network-key derivation flaw and key reuse, S2 (modern) ECDH commissioning analysis, replay/injection on unauthenticated nodes, default-key brute-force on test deployments, and home-automation hub pivots. Use when targeting Z-Wave smart home devices (door locks, sensors, garage controllers) — common in mid-2010s smart home deployments still in production."
+description: "Z-Wave attacks: Z-Force/EZ-Wave sniffing, S0 key reuse, S2 ECDH commissioning, replay on unauthenticated nodes, hub pivots. Use when testing Z-Wave locks, sensors, or controllers."
 ---
 
 # Z-Wave Attacks

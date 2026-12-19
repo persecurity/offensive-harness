@@ -1,6 +1,6 @@
 ---
 name: offensive-network-attacks
-description: "Dense description covering ARP spoofing, LLMNR/NBT-NS/mDNS poisoning, DNS poisoning, MITM attacks, VLAN hopping, DHCP attacks, 802.1X/NAC bypass, IPv6 attacks. Tools: Bettercap, Responder, mitm6, Ettercap, Wireshark. MITRE T1557, T1040. Use when conducting internal network assessments or testing Layer 2/3 attack surface."
+description: "Layer 2/3 attacks: ARP spoofing, LLMNR/NBT-NS/mDNS poisoning, DNS/MITM, VLAN hop, DHCP, 802.1X/NAC bypass, IPv6. Tools: Bettercap, Responder, mitm6. Use for internal network assessments."
 ---
 
 # Network Attacks (Layer 2/3) -- Offensive Methodology
