@@ -29,6 +29,22 @@ python3 maintain.py install
 ```
 
 The installer checks file versions before replacing them.
+`baseline.json` records the hashes that are safe to replace: the original
+upstream files, files written by earlier `maintain.py install` runs, and
+`null` for files that did not exist yet. Each entry may be a single hash,
+`null`, or a list of those values. A live file is also accepted when it
+already matches the current runtime copy.
+If a live file matches none of those hashes, install stops, lists every
+mismatched path, and leaves the checkout unchanged.
+Pass `--force` to continue after unrecognized local edits:
+
+```sh
+python3 maintain.py install --force
+```
+
+`--force` still copies every overwritten file into
+`.harness-backups/maintenance-<time>` before replacement and reports the
+paths it overwrote. The installer never modifies `.env`.
 It keeps earlier files and a database copy in `.harness-backups/maintenance-<time>`
 inside `HEXSTRIKE_ROOT`.
 The backup manifest records the original paths and links.
