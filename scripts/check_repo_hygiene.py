@@ -2,8 +2,7 @@
 """Fail if tracked files contain live secrets, .env files, or personal home paths.
 
 The scanner is intentionally strict about credential *shapes* and lenient about
-educational placeholders, skill-pack regex examples, and generic lab usernames
-such as /home/user or /home/dev.
+educational placeholders, skill-pack regex examples, and generic lab usernames.
 """
 from __future__ import annotations
 
@@ -90,7 +89,7 @@ def looks_like_placeholder(value: str) -> bool:
 
 
 def is_generic_home_user(name: str) -> bool:
-    cleaned = name.strip().rstrip("\\/")
+    cleaned = name.strip().rstrip("\\/.,;:)]}")
     if not cleaned or set(cleaned) <= {"."}:
         return True
     if cleaned.startswith("<") or cleaned.endswith(">"):

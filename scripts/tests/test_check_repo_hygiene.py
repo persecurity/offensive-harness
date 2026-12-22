@@ -107,6 +107,7 @@ class ScanTextTests(unittest.TestCase):
             "C:\\Users\\" + "dev\\il_test.txt",
             "C:\\Users\\" + "...",
             "C:\\Users\\" + "Public\\winpeas.txt",
+            "/home/" + "dev.",
         ]
         for sample in samples:
             with self.subTest(sample=sample):
