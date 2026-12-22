@@ -44,6 +44,22 @@ class InitEngagementTests(unittest.TestCase):
         invalid = self.run_init('../escape', '--scope', 'lab.test')
         self.assertEqual(invalid.returncode, 2)
 
+    def test_invalid_scope_leaves_no_files_and_existing_workspace_is_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {'RUNS_ROOT': directory}
+            workspace = Path(directory) / 'lab'
+            result = self.run_init('lab', '--scope', 'ok', '--scope', '  ', extra_env=env)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(workspace.exists())
+            workspace.mkdir()
+            agents = workspace / 'AGENTS.md'
+            agents.write_text('local instructions')
+            result = self.run_init('lab', '--scope', 'ok', extra_env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(agents.is_symlink())
+            self.assertEqual(agents.read_text(), 'local instructions')
+            self.assertFalse((workspace / 'engagement.sqlite').exists())
+
     def test_runs_directory_is_gitignored(self):
         ignored = subprocess.run(
             ['git', 'check-ignore', '-q', 'runs/lab-one/engagement.sqlite'],

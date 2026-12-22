@@ -21,12 +21,12 @@ class InventoryTests(unittest.TestCase):
         self.db = Path(self.temp.name) / 'state.sqlite'
         self.cli('init', '--id', 'lab', '--scope', 'lab.test')
 
-    def cli(self, *args, ok=True, raw=False):
+    def cli(self, *args, ok=True, raw=False, stdin=None):
         env = {**os.environ, 'PYTHONPATH': os.pathsep.join(
             [str(FIXTURES), str(ROOT), os.environ.get('PYTHONPATH', '')])}
         result = subprocess.run(
             [sys.executable, str(SCRIPT), '--db', str(self.db), *args],
-            text=True, capture_output=True, env=env)
+            text=True, capture_output=True, env=env, input=stdin)
         self.assertEqual(result.returncode, 0 if ok else 2, result.stderr)
         if not ok:
             return result.stderr
@@ -65,8 +65,8 @@ class InventoryTests(unittest.TestCase):
 
         cred = self.cli('credential', '--engagement', 'lab', 'add', '--id', 'adm',
                         '--username', 'administrator', '--domain', 'lab.test',
-                        '--secret-type', 'password', '--secret-value', SECRET,
-                        '--source', 'lab', '--host-ref', 'dc01')
+                        '--secret-type', 'password', '--secret-stdin',
+                        '--source', 'lab', '--host-ref', 'dc01', stdin=SECRET)
         self.assertEqual(cred['secret_value'], '[REDACTED]')
         listed = self.cli('credential', '--engagement', 'lab', 'list')
         self.assertEqual(listed[0]['secret_value'], '[REDACTED]')
@@ -83,10 +83,35 @@ class InventoryTests(unittest.TestCase):
         self.cli('tunnel', '--engagement', 'lab', 'update', '--id', 'pivot1', '--status', 'closed')
         self.assertEqual(self.cli('tunnel', '--engagement', 'lab', 'list')[0]['status'], 'closed')
 
+    def test_rejects_argv_and_empty_input_without_echo(self):
+        args = ('credential', '--engagement', 'lab', 'add', '--id', 'test',
+                '--username', 'demo', '--secret-type', 'password')
+        error = self.cli(*args, '--secret-value', SECRET, ok=False)
+        self.assertNotIn(SECRET, error)
+        self.assertIn('--secret-stdin', error)
+        self.cli(*args, '--secret-stdin', stdin='', ok=False)
+
+    def test_blocks_secrets_in_free_text_and_legacy_rows(self):
+        payload = Path(self.temp.name) / 'data.json'
+        payload.write_text(json.dumps({'episode_body': 'demo ' + SECRET}))
+        queue = ('queue', '--engagement', 'lab', '--tool', 'add_memory',
+                 '--arguments-file', str(payload))
+        self.cli(*queue)
+        self.cli('credential', '--engagement', 'lab', 'add', '--id', 'test',
+                 '--username', 'demo', '--secret-type', 'password', '--secret-stdin',
+                 stdin=SECRET + '\n')
+        payload.write_text(json.dumps({'nested': [{'note': 'value ' + SECRET}]}))
+        for args in (queue, ('outbox', '--engagement', 'lab')):
+            error = self.cli(*args, ok=False)
+            self.assertIn('stored credential', error)
+            self.assertNotIn(SECRET, error)
+        with sqlite3.connect(self.db) as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM outbox').fetchone()[0], 1)
+
     def test_graphiti_outbox_and_events_never_emit_raw_secrets(self):
         self.cli('credential', '--engagement', 'lab', 'add', '--id', 'adm',
                  '--username', 'administrator', '--secret-type', 'password',
-                 '--secret-value', SECRET)
+                 '--secret-stdin', stdin=SECRET)
         payload = Path(self.temp.name) / 'payload.json'
         payload.write_text(json.dumps({
             'name': 'credential-note',
@@ -120,7 +145,7 @@ class InventoryTests(unittest.TestCase):
         self.cli('tunnel', '--engagement', 'lab', 'add', '--id', 't0', '--tool', 'chisel',
                  '--status', 'closed')
         self.cli('credential', '--engagement', 'lab', 'add', '--id', 'svc',
-                 '--username', 'svc', '--secret-type', 'token', '--secret-value', SECRET)
+                 '--username', 'svc', '--secret-type', 'token', '--secret-stdin', stdin=SECRET)
         output = Path(self.temp.name) / 'report.md'
         result = self.cli('export', '--engagement', 'lab', '--format', 'md', '--output', str(output))
         self.assertEqual(result['format'], 'md')

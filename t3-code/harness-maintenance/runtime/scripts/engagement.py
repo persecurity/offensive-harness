@@ -349,15 +349,35 @@ def export_markdown(conn, engagement):
     return '\n'.join(lines).rstrip() + '\n'
 
 
+def check_outbox_privacy(conn, payload):
+    _privacy.check_privacy(payload)
+    # Check decoded strings, including keys and text with JSON escape characters.
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                yield key
+                yield from strings(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from strings(item)
+
+    fields = tuple(strings(payload))
+    for (secret,) in conn.execute("SELECT secret_value FROM credentials WHERE secret_value <> ''"):
+        if any(secret in field for field in fields):
+            raise ValueError('Refusing to disclose a stored credential in outbox data')
+
+
 def queue_payload(conn, engagement, tool, arguments_file):
     payload = json.loads(Path(arguments_file).read_text(), object_pairs_hook=_privacy.unique_object)
     payload = redact_secrets(payload)
-    _privacy.check_privacy(payload)
     if not isinstance(payload, dict):
         raise ValueError('MCP arguments must be a JSON object')
     if payload.get('group_id', engagement['group_id']) != engagement['group_id']:
         raise ValueError('outbox group does not match engagement')
     payload['group_id'] = engagement['group_id']
+    check_outbox_privacy(conn, payload)
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     if contains_raw_secret(payload):
         raise ValueError('refusing to queue unredacted secrets')
@@ -373,6 +393,7 @@ def pending_outbox(conn, eid):
             "SELECT * FROM outbox WHERE engagement_id=? AND status='pending' ORDER BY id", (eid,)):
         item = dict(row)
         payload = redact_secrets(json.loads(item['arguments_json']))
+        check_outbox_privacy(conn, payload)
         item['arguments_json'] = json.dumps(payload, sort_keys=True, ensure_ascii=False)
         rows.append(item)
     return rows
@@ -489,7 +510,8 @@ def add_credential_fields(parser, required=False):
     parser.add_argument('--username', required=required)
     parser.add_argument('--domain')
     parser.add_argument('--secret-type', choices=SECRET_TYPES, required=required)
-    parser.add_argument('--secret-value', required=required)
+    parser.add_argument('--secret-stdin', action='store_true', required=required,
+                        help='Read the secret from redirected standard input')
     parser.add_argument('--source')
     parser.add_argument('--host-ref')
     parser.add_argument('--notes')
@@ -564,7 +586,18 @@ def main():
     tun_sub.add_parser('list')
     add_tunnel_fields(tun_sub.add_parser('update'))
     try:
-        result = run(p.parse_args())
+        if any(arg.split('=', 1)[0] == '--secret-value' for arg in sys.argv[1:]):
+            raise ValueError('Do not pass secrets as arguments. Use --secret-stdin.')
+        args = p.parse_args()
+        if hasattr(args, 'secret_stdin'):
+            args.secret_value = None
+            if args.secret_stdin:
+                if sys.stdin.isatty():
+                    raise ValueError('Redirect standard input to avoid terminal echo')
+                args.secret_value = sys.stdin.read().removesuffix('\n')
+                if not args.secret_value:
+                    raise ValueError('Empty secret')
+        result = run(args)
         if isinstance(result, str):
             print(result, end='')
         else:

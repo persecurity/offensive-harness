@@ -34,6 +34,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --scope)
       [[ $# -ge 2 ]] || { echo "--scope requires a value" >&2; exit 2; }
+      [[ "$2" =~ [^[:space:]] ]] || { echo "scope cannot be empty" >&2; exit 2; }
       scopes+=("$2")
       shift 2
       ;;
@@ -60,13 +61,14 @@ if [[ ! -f "$ENGAGEMENT_PY" ]]; then
 fi
 
 workspace="$RUNS_ROOT/$ENGAGEMENT_ID"
-mkdir -p -m 700 -- "$workspace"
-ln -sfn "$CANONICAL_AGENTS" "$workspace/AGENTS.md"
+mkdir -p -m 700 -- "$RUNS_ROOT"
+mkdir -m 700 -- "$workspace"
 
 init_args=(python3 "$ENGAGEMENT_PY" --db "$workspace/engagement.sqlite" init --id "$ENGAGEMENT_ID")
 for scope in "${scopes[@]}"; do
   init_args+=(--scope "$scope")
 done
 "${init_args[@]}" >/dev/null
+ln -sT -- "$CANONICAL_AGENTS" "$workspace/AGENTS.md"
 
 printf '%s\n' "$workspace"
