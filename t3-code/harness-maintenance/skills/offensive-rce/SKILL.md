@@ -1,6 +1,6 @@
 ---
 name: offensive-rce
-description: "Remote Code Execution testing checklist: OS command injection, SSTI-to-RCE, deserialization RCE, file upload RCE, XXE with SSRF to RCE, RCE via dependency confusion, and CVE-based RCE patterns. Use for web app pentests and bug bounty RCE discovery. Trigger phrases: RCE, remote code execution, command injection, OS injection, SSTI RCE, deserialization RCE, file upload RCE, XXE RCE, dependency confusion, code execution"
+description: "RCE tests: OS command injection, SSTI-to-RCE, deserialization, file upload, XXE/SSRF chains, dependency confusion, version-based RCE. Use when hunting remote code execution."
 ---
 
 # SKILL: Remote Code Execution

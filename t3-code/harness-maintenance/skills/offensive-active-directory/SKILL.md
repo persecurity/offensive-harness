@@ -1,6 +1,6 @@
 ---
 name: offensive-active-directory
-description: "Active Directory attack methodology for internal network red team engagements. Covers reconnaissance (BloodHound, PowerView, ADExplorer), credential abuse (Kerberoasting, ASREProasting, NTLM relay, LLMNR/NBT-NS poisoning), privilege escalation (ACL abuse, GPO abuse, unconstrained/constrained delegation), lateral movement (Pass-the-Hash, Pass-the-Ticket, Overpass-the-Hash, WMI/WinRM/PsExec), persistence (Golden/Silver/Diamond Tickets, DCSync, DCShadow, AdminSDHolder, Skeleton Key), forest trust attacks, ADCS abuse (ESC1-ESC15), and modern MDI/Defender for Identity evasion. Use when assessing on-prem AD, hybrid AD/Entra ID environments, or ADCS deployments."
+description: "Active Directory attacks: BloodHound/PowerView recon, Kerberoasting, AS-REP roasting, NTLM relay, LLMNR poisoning, ACL/GPO/delegation abuse, PtH/PtT, Golden/Silver tickets, DCSync, ADCS ESC1-ESC15, forest trusts. Use when assessing on-prem AD, hybrid AD/Entra ID, or ADCS."
 ---
 
 # Active Directory — Offensive Testing Methodology

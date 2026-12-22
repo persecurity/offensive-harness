@@ -1,6 +1,6 @@
 ---
 name: offensive-idor
-description: "IDOR (Insecure Direct Object Reference) testing checklist: object ID enumeration, horizontal/vertical privilege escalation, GUID predictability, indirect references via hashes, chained IDOR, and API endpoint IDOR. Use for web app pentests and bug bounty IDOR discovery. Trigger phrases: IDOR, insecure direct object reference, horizontal privilege escalation, vertical privilege escalation, object enumeration, GUID, API IDOR, mass assignment, broken access control"
+description: "IDOR/BOLA tests: object-ID enum, horizontal/vertical privilege change, GUID predictability, hashed refs, chained and API IDOR. Use for access-control testing on web apps or APIs."
 ---
 
 # SKILL: Insecure Direct Object References (IDOR)

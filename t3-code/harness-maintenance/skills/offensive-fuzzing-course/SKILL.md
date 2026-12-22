@@ -1,6 +1,6 @@
 ---
 name: offensive-fuzzing-course
-description: "Week 2 of the exploit development curriculum. Covers fuzzing methodology: target selection, corpus generation, coverage-guided fuzzing with AFL++/libFuzzer, structured fuzzing, and triage/deduplication. Use when setting up fuzz campaigns, selecting harness strategies, or triaging fuzzer output. Trigger phrases: fuzzing curriculum, AFL++, libFuzzer, coverage-guided fuzzing, corpus generation, harness, fuzz target, mutation, triage, crash dedup, week 2, exploit dev course"
+description: "Week 2 fuzzing curriculum: target selection, corpora, AFL++/libFuzzer coverage-guided fuzzing, structured fuzzing, triage. Use for fuzz-campaign setup or course work."
 ---
 
 # SKILL: Week 2: Finding Vulnerabilities Through Fuzzing

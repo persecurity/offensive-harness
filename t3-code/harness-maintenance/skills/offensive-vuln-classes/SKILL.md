@@ -1,6 +1,6 @@
 ---
 name: offensive-vuln-classes
-description: "Exploit development curriculum covering core vulnerability classes with real-world CVE case studies: stack/heap buffer overflows, use-after-free, integer overflows, format strings, type confusion, and race conditions. Use when learning or teaching vuln classes, researching specific CVE patterns, or building exploit dev knowledge. Trigger phrases: vulnerability classes, buffer overflow, use-after-free, UAF, heap overflow, stack overflow, type confusion, integer overflow, format string, memory corruption, CVE case study, exploit development, Day 1-7"
+description: "Exploit-dev vuln classes: stack/heap overflow, UAF, integer overflow, format string, type confusion, races, CVE case studies. Use when learning or researching memory-corruption classes."
 ---
 
 # SKILL: Week 1: Vulnerability Classes with Real-World Examples

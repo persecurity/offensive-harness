@@ -1,6 +1,6 @@
 ---
 name: offensive-oauth
-description: "OAuth 2.0 attack checklist: authorization code interception, redirect_uri bypass, CSRF on OAuth flow, state parameter abuse, open redirector chaining, token leakage via Referer, PKCE bypass, and scope escalation. Use when testing OAuth implementations in web apps or bug bounty. Trigger phrases: OAuth, OAuth 2.0, authorization code, redirect_uri bypass, OAuth CSRF, state parameter, PKCE bypass, scope escalation, token leakage, open redirector, OAuth attack"
+description: "OAuth 2.0 tests: code interception, redirect_uri bypass, CSRF/state, PKCE bypass, token leakage, scope escalation, open-redirect chains. Use when testing OAuth implementations."
 ---
 
 # SKILL: OAuth Security Testing

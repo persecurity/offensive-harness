@@ -1,6 +1,6 @@
 ---
 name: offensive-request-smuggling
-description: "HTTP request smuggling checklist: CL.TE, TE.CL, TE.TE variants, detection with timing and differential responses, WAF bypass, cache poisoning, credential hijacking, and request smuggling via HTTP/2. Use when testing reverse proxy/load balancer configurations. Trigger phrases: request smuggling, HTTP smuggling, CL.TE, TE.CL, TE.TE, HTTP/2 smuggling, cache poisoning, WAF bypass, differential response, smuggling detection, proxy desync"
+description: "HTTP request smuggling: CL.TE, TE.CL, TE.TE, HTTP/2 desync, timing/differential detection, cache poisoning, WAF bypass. Use when testing proxies or load balancers."
 ---
 
 # SKILL: HTTP Request Smuggling

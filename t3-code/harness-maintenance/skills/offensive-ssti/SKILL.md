@@ -1,6 +1,6 @@
 ---
 name: offensive-ssti
-description: "Dense description covering Server-Side Template Injection across Jinja2, Twig, Freemarker, Velocity, Pebble, Smarty, Mako, Handlebars, ERB, Thymeleaf, EJS, Pug. Engine fingerprinting, filter bypass, blind exploitation, WAF evasion, SSTI-to-RCE chains. Tools: tplmap. CWE-1336. MITRE T1190. Use when testing template rendering endpoints or exploiting template injection for code execution."
+description: "SSTI across Jinja2, Twig, Freemarker, Velocity, Smarty, Mako, ERB, Thymeleaf, EJS, Pug: fingerprint, filter bypass, SSTI-to-RCE. Tool: tplmap. Use when testing template rendering."
 ---
 
 # Server-Side Template Injection (SSTI) -- Offensive Methodology

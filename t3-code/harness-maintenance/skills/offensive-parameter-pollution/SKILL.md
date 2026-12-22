@@ -1,6 +1,6 @@
 ---
 name: offensive-parameter-pollution
-description: "HTTP parameter pollution (HPP) checklist: duplicate parameter injection, backend vs frontend parsing differences, WAF bypass via HPP, server-side vs client-side HPP, and practical exploitation patterns. Use when testing web applications for parameter handling flaws. Trigger phrases: parameter pollution, HTTP parameter pollution, HPP, duplicate parameter, WAF bypass, parsing differences, server-side HPP, client-side HPP, parameter injection"
+description: "HTTP parameter pollution (HPP): duplicate params, frontend/backend parser diffs, WAF bypass, server- vs client-side HPP. Use when testing parameter handling."
 ---
 
 # SKILL: HTTP Parameter Pollution (HPP)

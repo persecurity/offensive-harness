@@ -1,6 +1,6 @@
 ---
 name: offensive-jwt
-description: "JWT attack methodology for penetration testers. Covers algorithm confusion (alg:none, RS256→HS256), weak HMAC secret brute force, kid parameter injection (SQLi, path traversal), jku/x5u/jwk header injection, JWKS cache poisoning, JWS/JWE confusion, timing attacks, and mobile JWT storage extraction. Use when testing JWT-based authentication, hunting auth bypass via token manipulation, or evaluating JWT implementation security in web or mobile apps."
+description: "JWT attacks: alg none, RS256-to-HS256 confusion, weak HMAC secrets, kid injection, jku/x5u/jwk abuse, JWKS cache poisoning, JWS/JWE confusion, mobile token storage. Use when testing JWT authentication."
 ---
 
 ## Optional Burp MCP

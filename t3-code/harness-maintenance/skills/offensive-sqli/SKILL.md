@@ -1,6 +1,6 @@
 ---
 name: offensive-sqli
-description: "SQL injection testing skill for offensive security assessments and bug bounty hunting. Covers error-based, UNION-based, boolean/time-based blind, out-of-band, second-order, NoSQL, GraphQL, WebSocket, and JSON-operator SQLi. Includes WAF bypass techniques, database-specific exploitation (MySQL, MSSQL, PostgreSQL, Oracle), cloud-native attack paths, ORM CVE tracking, and SQLmap automation. Use when performing web application SQL injection testing, database enumeration, privilege escalation via SQLi, or assessing injection vectors in APIs and modern stacks."
+description: "SQL injection: error/UNION/blind/OOB/second-order, NoSQL/GraphQL/JSON, WAF bypass, MySQL/MSSQL/PostgreSQL/Oracle, sqlmap. Use when testing injection in apps or APIs."
 ---
 
 # SQL Injection — Offensive Testing Methodology

@@ -1,6 +1,6 @@
 ---
 name: offensive-ssrf
-description: "Server-Side Request Forgery testing checklist: SSRF discovery, blind SSRF with out-of-band, cloud metadata endpoints (AWS/GCP/Azure), SSRF filter bypass techniques (IP encoding, DNS rebinding, redirect chains), and SSRF to RCE escalation. Use for web app SSRF testing and bug bounty. Trigger phrases: SSRF, server-side request forgery, blind SSRF, cloud metadata, AWS metadata, GCP metadata, SSRF bypass, DNS rebinding, redirect chain, SSRF RCE, internal port scan"
+description: "SSRF tests: discovery, blind OOB, cloud metadata (AWS/GCP/Azure), IP encoding, DNS rebinding, redirect chains, SSRF-to-RCE. Use when testing server-side request forgery."
 ---
 
 # SKILL: Server-Side Request Forgery (SSRF)

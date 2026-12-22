@@ -1,6 +1,6 @@
 ---
 name: offensive-initial-access
-description: "Initial access techniques checklist: phishing (spear/smishing), credential stuffing, exposed service exploitation, supply chain attacks, watering hole, VPN/RDP brute force, public-facing application exploitation. Maps to MITRE ATT&CK TA0001. Use when planning initial access phases of red team engagements. Trigger phrases: initial access, phishing, spear phishing, credential stuffing, exposed service, supply chain, watering hole, VPN brute force, RDP attack, MITRE TA0001, initial foothold"
+description: "Initial access (TA0001): spearphishing/smishing, credential stuffing, exposed services, supply chain, watering hole, VPN/RDP brute force, public app exploits. Use when planning red-team footholds."
 ---
 
 # SKILL: Modern Initial Access

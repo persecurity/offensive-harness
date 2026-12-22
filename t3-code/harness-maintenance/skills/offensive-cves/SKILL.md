@@ -1,6 +1,6 @@
 ---
 name: offensive-cves
-description: "Version-to-CVE lookup for identified technologies and plugins. Check package visibility and version evidence before any external query. Use local sources for private packages and packages with unknown visibility unless the user approves disclosure. Report matched CVEs, sources, and gaps in coverage. Use when a technology stack, software version, library, framework, CMS, or plugin version is discovered or reported. Trigger phrases: CVE, CVE lookup, known vulnerabilities, version vulnerabilities, software version, fingerprint, detected version, outdated software, vulnerable plugin, WordPress plugin, library version, dependency version, what CVEs, is this version vulnerable, exploit for version"
+description: "Map a known product and version to CVEs. Check package visibility before external queries; keep private or unknown-visibility packages local unless disclosure is approved. Use when a stack, library, CMS, plugin, or dependency version is identified."
 ---
 
 # Offensive CVEs — Version-to-Vulnerability Lookup

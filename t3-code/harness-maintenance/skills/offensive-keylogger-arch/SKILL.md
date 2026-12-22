@@ -1,6 +1,6 @@
 ---
 name: offensive-keylogger-arch
-description: "Low-level keylogger architecture design: kernel driver hooks (WH_KEYBOARD_LL, SetWindowsHookEx), ETW-based input capture, user-mode vs kernel-mode approaches, stealth techniques, and data exfiltration. Use for understanding input capture mechanisms, EDR evasion research, or malware architecture analysis. Trigger phrases: keylogger, keyboard hook, WH_KEYBOARD_LL, SetWindowsHookEx, ETW, kernel driver, input capture, low-level keylogger, malware architecture, stealth, exfiltration"
+description: "Keylogger architecture: WH_KEYBOARD_LL/SetWindowsHookEx, ETW input capture, user vs kernel mode, stealth, exfil. Use for malware-architecture analysis or authorized input-capture research."
 ---
 
 # SKILL: Novel research

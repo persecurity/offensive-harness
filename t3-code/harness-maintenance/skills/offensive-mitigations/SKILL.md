@@ -1,6 +1,6 @@
 ---
 name: offensive-mitigations
-description: "Security mitigation reference and bypass catalog: ASLR, DEP/NX, RELRO, stack canaries, CFI, sandboxing, seccomp. Covers both detection of enabled mitigations and known bypass techniques. Use when assessing target hardening or planning exploit mitigation bypasses. Trigger phrases: mitigations, ASLR bypass, DEP bypass, NX bypass, RELRO, stack canary bypass, CFI bypass, sandbox bypass, seccomp bypass, mitigation detection, checksec"
+description: "Mitigation catalog and bypasses: ASLR, DEP/NX, RELRO, canaries, CFI, sandbox, seccomp, checksec. Use when assessing hardening or planning exploit-mitigation bypasses."
 ---
 
 # SKILL: Modern Kernel Exploit Mitigations

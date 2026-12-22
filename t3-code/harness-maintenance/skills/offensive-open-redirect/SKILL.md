@@ -1,6 +1,6 @@
 ---
 name: offensive-open-redirect
-description: "Open redirect vulnerability checklist: parameter identification, bypass techniques (URL encoding, double slashes, CRLF injection, protocol handlers), chaining with OAuth/SSRF, and impact escalation paths. Use for web app testing and bug bounty open redirect discovery. Trigger phrases: open redirect, URL redirect, redirect bypass, URL encoding bypass, CRLF, protocol handler, redirect chain, OAuth redirect, SSRF chain, open redirection"
+description: "Open redirect tests: parameter discovery, encoding/CRLF/protocol-handler bypass, OAuth/SSRF chaining. Use when hunting redirect flaws in web apps."
 ---
 
 # SKILL: Open Redirect Vulnerabilities

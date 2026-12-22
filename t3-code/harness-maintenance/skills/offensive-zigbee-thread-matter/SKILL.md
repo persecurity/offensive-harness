@@ -1,6 +1,6 @@
 ---
 name: offensive-zigbee-thread-matter
-description: "Zigbee, Thread, and Matter mesh-protocol attack methodology — IEEE 802.15.4 sniffing with TI CC2531 / CC2540 / Sonoff Zigbee Dongle E, KillerBee toolkit, Touchlink commissioning abuse with the well-known transport key, replay/injection attacks, Zigbee Cluster Library command abuse for door locks and bulbs, Thread network credential theft, Matter commissioning chain analysis, and 6LoWPAN/IPv6 routing exploitation. Use when targeting smart-home or commercial mesh deployments, Zigbee-based door locks, lighting, or sensor networks."
+description: "Zigbee/Thread/Matter: 802.15.4 sniffing (CC2531/KillerBee), Touchlink key abuse, replay, ZCL lock/bulb commands, Thread creds, Matter commissioning. Use for mesh smart-home or commercial deployments."
 ---
 
 # Zigbee / Thread / Matter Attacks

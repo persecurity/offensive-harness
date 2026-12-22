@@ -1,6 +1,6 @@
 ---
 name: offensive-bug-identification
-description: "Systematic bug identification methodology: source code review patterns, black-box testing strategies, taint analysis, dangerous function hunting, data flow tracing, and automated scanning setup. Use for code audits, bug bounty triage, or building vulnerability identification pipelines. Trigger phrases: bug identification, code review, taint analysis, dangerous functions, data flow, source audit, black box, vulnerability identification, static analysis, code audit, bug hunting"
+description: "Bug identification: source review, black-box testing, taint analysis, dangerous functions, data-flow tracing, scanner setup. Use for code audits, bug-bounty triage, or vulnerability-identification pipelines."
 ---
 
 # SKILL: Bug Identification
