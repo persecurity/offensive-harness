@@ -23,6 +23,7 @@ __pycache__/
 *.pyc
 agent/
 .run/
+runs/
 .instance*
 *.sqlite
 *.sqlite-*

@@ -3,6 +3,15 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 GROK_BIN="${HARNESS_GROK_BIN:-$HOME/.grok/bin/grok}"
+
+# Consume the canonical shared prompt and skills when this launcher still lives in the repo.
+REPO="$(cd -- "$ROOT/../.." && pwd)"
+if [[ -f "$REPO/shared/AGENTS.md" && -d "$REPO/shared/skills" ]]; then
+  export HARNESS_SHARED_ROOT="${HARNESS_SHARED_ROOT:-$REPO/shared}"
+  export HARNESS_AGENTS_MD="${HARNESS_AGENTS_MD:-$HARNESS_SHARED_ROOT/AGENTS.md}"
+  export HARNESS_SKILLS_DIR="${HARNESS_SKILLS_DIR:-$HARNESS_SHARED_ROOT/skills}"
+fi
+
 case "${1:-}" in
   agent)
     readiness=0

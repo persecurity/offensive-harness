@@ -11,6 +11,15 @@ import tempfile
 import uuid
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+CANONICAL_SKILLS = REPO / 'shared' / 'skills'
+
+
+def skill_source():
+    """Install from the canonical shared skill pack when it is present."""
+    if CANONICAL_SKILLS.is_dir():
+        return CANONICAL_SKILLS
+    return HERE / 'skills'
 
 
 def skill_files(source):
@@ -106,7 +115,7 @@ def main():
     targets.extend(args.pi_skills or [pi / 'skills', HERE.parent / 'agent/skills',
                                      home / '.t3/userdata/pi-openrouter/skills'])
     try:
-        report = install(HERE / 'skills', targets, args.dry_run)
+        report = install(skill_source(), targets, args.dry_run)
     except (OSError, ValueError) as error:
         parser.exit(1, f'{error}\n')
     print(json.dumps(report, ensure_ascii=False, indent=2))

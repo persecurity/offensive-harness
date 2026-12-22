@@ -65,7 +65,13 @@ eng status --engagement "$ID"
 ```bash
 eng checkpoint --engagement "$ID" --phase validation --next-step '<next-step>'
 eng record --engagement "$ID" --finding '<F-ID>' --hypothesis '<description>' --status observed --evidence '<path>'
+eng host --engagement "$ID" add --id '<host-id>' --address '<ip-or-hostname>'
+eng credential --engagement "$ID" add --id '<cred-id>' --username '<user>' --secret-type password --secret-stdin < "$SECRET_FILE"
+eng tunnel --engagement "$ID" add --id '<tunnel-id>' --tool ssh --status active
+eng export --engagement "$ID" --format md --output report.md
 ```
+
+Use a private file for `SECRET_FILE`. SQLite stores the secret locally. Graphiti queue/outbox events and Markdown export redact `secret_value`.
 
 Valid phases are `recon`, `validation`, `reporting`, `complete`, and `paused`.
 Use the status definitions in `SKILL.md`. Both `reproduced` and `confirmed` require evidence.

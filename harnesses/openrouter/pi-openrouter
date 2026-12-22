@@ -1,7 +1,9 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+# T3 Pi launcher for OpenRouter. Never write diagnostics to the protocol's stdout.
+set -euo pipefail
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo=$(CDPATH= cd -- "$root/../.." && pwd)
 node="${NODE_BIN:-node}"
 if [ ! -x "$node" ]; then
     node=$(command -v node)
@@ -9,5 +11,65 @@ fi
 
 export PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$HOME/.t3/userdata/pi-openrouter}"
 mkdir -p -m 700 -- "$PI_CODING_AGENT_DIR"
+
+# Consume the canonical shared prompt and skills when this launcher still lives in the repo.
+if [ -f "$repo/shared/AGENTS.md" ] && [ -d "$repo/shared/skills" ]; then
+    export HARNESS_SHARED_ROOT="${HARNESS_SHARED_ROOT:-$repo/shared}"
+    export HARNESS_AGENTS_MD="${HARNESS_AGENTS_MD:-$HARNESS_SHARED_ROOT/AGENTS.md}"
+    export HARNESS_SKILLS_DIR="${HARNESS_SKILLS_DIR:-$HARNESS_SHARED_ROOT/skills}"
+fi
+
+utility_commands=" mcp auth config install remove update list "
+utility_flags=" --version -v --help -h --list-models "
+is_utility=0
+if [ "${1:-}" != "" ]; then
+    case "$utility_commands" in
+        *" $1 "*) is_utility=1 ;;
+    esac
+fi
+for arg in "$@"; do
+    case "$utility_flags" in
+        *" $arg "*) is_utility=1 ;;
+    esac
+done
+
+disabled_ensure=0
+case "$(printf '%s' "${HARNESS_ENSURE:-}" | tr '[:upper:]' '[:lower:]')" in
+    0|false|no|off) disabled_ensure=1 ;;
+esac
+
+resolve_harness_script() {
+    # HARNESS_ENSURE=0 disables the check. HARNESS_ENSURE_SCRIPT overrides the
+    # path. Otherwise use ensure-harness.sh from the live HexStrike tree named by
+    # HEXSTRIKE_ROOT. Bundled copies in this repository are not used: the script
+    # resolves .venv and scripts/ from its own directory.
+    if [ "$disabled_ensure" -eq 1 ]; then
+        return 0
+    fi
+    if [ -n "${HARNESS_ENSURE_SCRIPT:-}" ]; then
+        if [ -f "$HARNESS_ENSURE_SCRIPT" ]; then
+            printf '%s\n' "$HARNESS_ENSURE_SCRIPT"
+        fi
+        return 0
+    fi
+    if [ -n "${HEXSTRIKE_ROOT:-}" ] && [ -f "$HEXSTRIKE_ROOT/ensure-harness.sh" ]; then
+        printf '%s\n' "$HEXSTRIKE_ROOT/ensure-harness.sh"
+    fi
+}
+
+if [ "$is_utility" -eq 0 ]; then
+    harness=$(resolve_harness_script || true)
+    if [ -n "${harness:-}" ]; then
+        set +e
+        "$harness" --status-exit-code >&2
+        readiness=$?
+        set -e
+        case "$readiness" in
+            0) unset HARNESS_GRAPHITI_UNAVAILABLE ;;
+            10) export HARNESS_GRAPHITI_UNAVAILABLE=1 ;;
+            *) exit "$readiness" ;;
+        esac
+    fi
+fi
 
 exec "$node" "$root/runtime/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js" "$@"

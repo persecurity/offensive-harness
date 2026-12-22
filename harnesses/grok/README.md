@@ -11,5 +11,7 @@
 > checkout, or point `ROOT` at it, for the readiness checks to run.
 
 - **Adapter:** [`../../t3-code/harness-maintenance/adapters/grok-runtime.md`](../../t3-code/harness-maintenance/adapters/grok-runtime.md)
-- **Ops skill:** [`../../skills/pentest-ops-brain/`](../../skills/pentest-ops-brain/)
+- **Ops skill:** [`../../shared/skills/pentest-ops-brain/`](../../shared/skills/pentest-ops-brain/)
+  (`skills/pentest-ops-brain` remains a compatibility symlink)
+- **Shared prompt:** [`../../shared/AGENTS.md`](../../shared/AGENTS.md)
 

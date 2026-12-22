@@ -7,6 +7,12 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+import sys
+sys.path.insert(0, str(FIXTURES))
+sys.path.insert(0, str(ROOT))
+
 from hexstrix.planning import ChatProvider
 from hexstrix.storage import Store
 

@@ -18,6 +18,8 @@ If the file exists, `pi-vast` checks `$HEXSTRIKE_ROOT/ensure-harness.sh` before 
 
 The preflight retries once. Exit `0` means ready; `10` means HexStrike is available without Graphiti; `1` means a required component failed.
 The T3 launcher accepts `10` with `HARNESS_GRAPHITI_UNAVAILABLE=1`.
+`pi-openrouter` runs `$HEXSTRIKE_ROOT/ensure-harness.sh` before each new session when that file is present.
+`HARNESS_ENSURE_SCRIPT` overrides the path. `HARNESS_ENSURE=0` skips the check.
 Without `--status-exit-code`, degraded readiness also returns `0` with a SessionStart warning.
 
 2. Discover `hexstrike-ai` and `graphiti-memory` through Pi `tool_search`.
@@ -71,7 +73,13 @@ eng status --engagement "$ID"
 ```bash
 eng checkpoint --engagement "$ID" --phase validation --next-step '<next-step>'
 eng record --engagement "$ID" --finding '<F-ID>' --hypothesis '<description>' --status observed --evidence '<path>'
+eng host --engagement "$ID" add --id '<host-id>' --address '<ip-or-hostname>'
+eng credential --engagement "$ID" add --id '<cred-id>' --username '<user>' --secret-type password --secret-stdin < "$SECRET_FILE"
+eng tunnel --engagement "$ID" add --id '<tunnel-id>' --tool ssh --status active
+eng export --engagement "$ID" --format md --output report.md
 ```
+
+Use a private file for `SECRET_FILE`. SQLite stores the secret locally. Graphiti queue/outbox events and Markdown export redact `secret_value`.
 
 Valid phases are `recon`, `validation`, `reporting`, `complete`, and `paused`.
 Use the status definitions in `SKILL.md`. Both `reproduced` and `confirmed` require evidence.

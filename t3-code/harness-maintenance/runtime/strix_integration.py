@@ -55,7 +55,7 @@ STRIX_BIN = os.environ.get("STRIX_BIN", "strix")
 STRIX_RUNS_ROOT = Path(os.environ.get("STRIX_RUNS_ROOT", "strix_runs")).resolve()
 
 # Role -> model assignment (read from .env):
-#   Planning uses the host session. Analysis uses DeepSeek; Strix uses GLM 5.3.
+#   Planning uses the host session. Analysis uses DeepSeek; Strix uses GLM 5.3 Flash.
 PLANNING_MODEL = os.environ.get("HEXSTRIKE_PLANNING_MODEL", "")
 RECON_MODEL = os.environ.get("HEXSTRIKE_RECON_MODEL", "")
 STRIX_LLM = os.environ.get("STRIX_LLM", "")
@@ -435,7 +435,7 @@ def launch_strix(job: StrixJob, runs_root=None) -> Dict[str, Any]:
     log_path = run_dir / "strix_stdout.log"
     log_fh = open(log_path, "w", encoding="utf-8")
     # Strix needs Docker + its LLM config in the environment. Pass the role model
-    # (GLM 5.3) explicitly so the subprocess uses it regardless of shell state.
+    # (GLM 5.3 Flash) explicitly so the subprocess uses it regardless of shell state.
     strix_env = dict(os.environ)
     strix_env["STRIX_LLM"] = STRIX_LLM
     strix_env["LLM_API_KEY"] = LLM_API_KEY
