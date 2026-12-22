@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent
 DISABLED_ENSURE_VALUES = {"0", "false", "no", "off"}
 
 
@@ -17,7 +16,7 @@ def env_flag_disabled(name):
 def existing_file(path):
     if not path:
         return None
-    candidate = Path(path).expanduser()
+    candidate = Path(path).expanduser().absolute()
     return candidate if candidate.is_file() else None
 
 
@@ -40,6 +39,7 @@ def resolve_harness_script():
     return None
 
 
+ROOT = Path(__file__).resolve().parent
 node = os.environ.get("NODE_BIN") or shutil.which("node")
 if not node:
     sys.exit("Pi requires Node.js >=22.19.")

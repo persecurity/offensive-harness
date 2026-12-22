@@ -54,7 +54,7 @@ class PiVastLauncherTests(unittest.TestCase):
         path.chmod(0o755)
         return path
 
-    def launch(self, args=None, extra_env=None):
+    def launch(self, args=None, extra_env=None, cwd=None):
         env = os.environ.copy()
         for key in (
             "HARNESS_ENSURE",
@@ -76,8 +76,17 @@ class PiVastLauncherTests(unittest.TestCase):
             [sys.executable, str(self.root / "pi-vast"), *(args or ["--mode", "rpc"])],
             capture_output=True,
             text=True,
-            env=env,
+            env=env, cwd=cwd,
         )
+
+    def test_checked_file_takes_precedence_over_path(self):
+        self.write_script(self.hexstrike / "ensure-harness.sh", 0, "local")
+        self.write_script(self.root / "ensure-harness.sh", 1, "wrong-file")
+        for options in ({"HEXSTRIKE_ROOT": "."}, {"HARNESS_ENSURE_SCRIPT": "./ensure-harness.sh"}):
+            with self.subTest(options=options):
+                result = self.launch(extra_env=options, cwd=self.hexstrike)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.marker.read_text().strip(), "local")
 
     def test_default_discovery_uses_hexstrike_root_script(self):
         self.write_script(self.hexstrike / "ensure-harness.sh", 0, "default-ready")
