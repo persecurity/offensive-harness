@@ -13,6 +13,9 @@ eng() { python3 "$ROOT/scripts/engagement.py" "$@"; }
 "$ROOT/ensure-harness.sh" --status-exit-code
 ```
 
+If the file exists, `pi-vast` checks `$HEXSTRIKE_ROOT/ensure-harness.sh` before each session.
+`HARNESS_ENSURE_SCRIPT` overrides the path. `HARNESS_ENSURE=0` skips the check.
+
 The preflight retries once. Exit `0` means ready; `10` means HexStrike is available without Graphiti; `1` means a required component failed.
 The T3 launcher accepts `10` with `HARNESS_GRAPHITI_UNAVAILABLE=1`.
 Without `--status-exit-code`, degraded readiness also returns `0` with a SessionStart warning.

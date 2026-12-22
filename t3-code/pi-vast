@@ -6,6 +6,39 @@ import shutil
 import subprocess
 import sys
 
+DISABLED_ENSURE_VALUES = {"0", "false", "no", "off"}
+
+
+def env_flag_disabled(name):
+    return os.environ.get(name, "").strip().lower() in DISABLED_ENSURE_VALUES
+
+
+def existing_file(path):
+    if not path:
+        return None
+    candidate = Path(path).expanduser().absolute()
+    return candidate if candidate.is_file() else None
+
+
+def resolve_harness_script():
+    """Return the readiness script, or None to skip the check.
+
+    HARNESS_ENSURE=0 disables the check. HARNESS_ENSURE_SCRIPT overrides the
+    path. Otherwise use ensure-harness.sh from the live HexStrike tree named by
+    HEXSTRIKE_ROOT. Bundled copies in this repository are not used: the script
+    resolves .venv and scripts/ from its own directory.
+    """
+    if env_flag_disabled("HARNESS_ENSURE"):
+        return None
+    override = os.environ.get("HARNESS_ENSURE_SCRIPT", "").strip()
+    if override:
+        return existing_file(override)
+    hexstrike_root = os.environ.get("HEXSTRIKE_ROOT", "").strip()
+    if hexstrike_root:
+        return existing_file(Path(hexstrike_root).expanduser() / "ensure-harness.sh")
+    return None
+
+
 ROOT = Path(__file__).resolve().parent
 node = os.environ.get("NODE_BIN") or shutil.which("node")
 if not node:
@@ -32,13 +65,13 @@ args = sys.argv[1:]
 utility_commands = {"mcp", "auth", "config", "install", "remove", "update", "list"}
 utility_flags = {"--version", "-v", "--help", "-h", "--list-models"}
 is_utility = bool(args and args[0] in utility_commands) or bool(utility_flags.intersection(args))
-harness = os.environ.get("HARNESS_ENSURE_SCRIPT")
-# Optional readiness check (HexStrike / Graphiti). Set HARNESS_ENSURE_SCRIPT to the
-# ensure-harness.sh inside your HexStrike tree; skipped when unset or missing.
-if not is_utility and harness and Path(harness).is_file():
+# Readiness check (HexStrike / Graphiti). Runs by default when the live script
+# is present; skipped for utility commands, HARNESS_ENSURE=0, or a missing file.
+harness = resolve_harness_script()
+if not is_utility and harness:
     try:
         readiness = subprocess.run(
-            [harness, "--status-exit-code"], env=environment,
+            [str(harness), "--status-exit-code"], env=environment,
             stdout=sys.stderr, stderr=sys.stderr, timeout=360,
         ).returncode
     except (OSError, subprocess.TimeoutExpired) as error:
