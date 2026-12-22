@@ -39,6 +39,40 @@ def resolve_root(root=None):
     return Path(raw).expanduser()
 
 
+def default_pi_mcp_json():
+    """Return the in-tree Pi MCP config path used when no override is set."""
+    return T3 / 'agent' / 'mcp.json'
+
+
+def resolve_pi_mcp_json(path=None):
+    """Resolve the Pi mcp.json path and whether the operator chose it explicitly.
+
+    Precedence is an explicit argument, then PI_MCP_JSON, then the default
+    t3-code/agent/mcp.json path. An empty override is treated as unset.
+    """
+    if path is not None and str(path).strip():
+        return Path(str(path).strip()).expanduser(), True
+    raw = os.environ.get('PI_MCP_JSON', '').strip()
+    if raw:
+        return Path(raw).expanduser(), True
+    return default_pi_mcp_json(), False
+
+
+def require_explicit_pi_mcp_json(path, explicit):
+    """Fail when a custom Pi mcp.json path was requested but is missing.
+
+    A missing default path is optional and skipped later. An explicit
+    PI_MCP_JSON or --pi-mcp-json value is treated as a configuration error
+    so a typo cannot silently skip the Pi update.
+    """
+    path = Path(path)
+    if explicit and not path.is_file():
+        raise SystemExit(
+            f'Pi MCP config does not exist: {path}. '
+            'Point PI_MCP_JSON or --pi-mcp-json at an existing mcp.json, '
+            'or unset the override to skip a missing default file.')
+
+
 def settings(root=None):
     root = resolve_root(root)
     result = {}
@@ -160,6 +194,66 @@ def install_runtime_files(root, force=False, baseline=None, runtime_dir=None):
     }
 
 
+def update_pi_mcp_json(path, graph_url, hexstrike_server, preserve):
+    """Rewrite Graphiti and HexStrike endpoints in an existing Pi mcp.json."""
+    path = Path(path)
+    pi = json.loads(path.read_text())
+    servers = pi.get('mcpServers', pi)
+    servers['graphiti-memory']['url'] = graph_url
+    servers['hexstrike-ai'].setdefault('env', {})['HEXSTRIKE_SERVER'] = hexstrike_server
+    preserve(path)
+    path.write_text(json.dumps(pi, ensure_ascii=False, indent=2) + '\n')
+
+
+def update_toml_mcp_config(path, graph_url, hexstrike_server, preserve):
+    """Rewrite Graphiti and HexStrike endpoints in an existing TOML MCP config."""
+    path = Path(path)
+    original = path.read_text()
+    text = original
+    for name, field, value in [('graphiti-memory', 'url', graph_url),
+                                ('hexstrike-ai.env', 'HEXSTRIKE_SERVER', hexstrike_server)]:
+        pattern = rf'(^\[mcp_servers\.{re.escape(name)}\]\n)(.*?)(?=^\[|\Z)'
+
+        def update(match, field=field, value=value):
+            body = re.sub(rf'^{field}\s*=.*$', f'{field} = {json.dumps(value)}',
+                          match[2], flags=re.M)
+            return match[1] + body
+
+        text = re.sub(pattern, update, text, flags=re.M | re.S)
+    tomllib.loads(text)
+    if text != original:
+        preserve(path)
+        path.write_text(text)
+
+
+def sync_client_mcp_configs(graph_url, hexstrike_server, preserve, pi_path=None,
+                            pi_explicit=False, home=None):
+    """Update existing client MCP configs and skip missing optional files.
+
+    Returns the paths that were updated and the paths that were skipped.
+    """
+    home = Path.home() if home is None else Path(home)
+    if pi_path is None:
+        pi_path, pi_explicit = resolve_pi_mcp_json()
+    else:
+        pi_path = Path(pi_path)
+    require_explicit_pi_mcp_json(pi_path, pi_explicit)
+    updated = []
+    skipped = []
+    if pi_path.is_file():
+        update_pi_mcp_json(pi_path, graph_url, hexstrike_server, preserve)
+        updated.append(str(pi_path))
+    else:
+        skipped.append(str(pi_path))
+    for path in [home / '.grok/config.toml', home / '.codex/config.toml']:
+        if path.is_file():
+            update_toml_mcp_config(path, graph_url, hexstrike_server, preserve)
+            updated.append(str(path))
+        else:
+            skipped.append(str(path))
+    return {'updated': updated, 'skipped': skipped}
+
+
 def unit_text(component, root=None):
     root = resolve_root(root)
     # systemd expands percent specifiers even inside quoted strings.
@@ -188,8 +282,10 @@ WantedBy=default.target
 '''
 
 
-def install(force=False):
+def install(force=False, pi_mcp_json=None):
     root = resolve_root()
+    pi_path, pi_explicit = resolve_pi_mcp_json(pi_mcp_json)
+    require_explicit_pi_mcp_json(pi_path, pi_explicit)
     check_managed_files(root, force=force)
     database = root / 'hexstrix_data/workspace.sqlite3'
     if database.exists():
@@ -227,27 +323,9 @@ def install(force=False):
     # Synchronize MCP endpoints from the same public settings.
     values = settings()
     graph_url = f"http://127.0.0.1:{int(values['GRAPHITI_PORT'])}/mcp"
-    pi_path = T3 / 'agent/mcp.json'
-    pi = json.loads(pi_path.read_text())
-    servers = pi.get('mcpServers', pi)
-    servers['graphiti-memory']['url'] = graph_url
-    servers['hexstrike-ai'].setdefault('env', {})['HEXSTRIKE_SERVER'] = values['HEXSTRIKE_SERVER']
-    preserve(pi_path)
-    pi_path.write_text(json.dumps(pi, ensure_ascii=False, indent=2) + '\n')
-    for path in [Path.home() / '.grok/config.toml', Path.home() / '.codex/config.toml']:
-        original = path.read_text()
-        text = original
-        for name, field, value in [('graphiti-memory', 'url', graph_url),
-                                    ('hexstrike-ai.env', 'HEXSTRIKE_SERVER', values['HEXSTRIKE_SERVER'])]:
-            pattern = rf'(^\[mcp_servers\.{re.escape(name)}\]\n)(.*?)(?=^\[|\Z)'
-            def update(match):
-                body = re.sub(rf'^{field}\s*=.*$', f'{field} = {json.dumps(value)}', match[2], flags=re.M)
-                return match[1] + body
-            text = re.sub(pattern, update, text, flags=re.M | re.S)
-        tomllib.loads(text)
-        if text != original:
-            preserve(path)
-            path.write_text(text)
+    mcp_sync = sync_client_mcp_configs(
+        graph_url, values['HEXSTRIKE_SERVER'], preserve,
+        pi_path=pi_path, pi_explicit=pi_explicit)
 
     units = Path.home() / '.config/systemd/user'
     names = [('hexstrike', 't3-hexstrike-api'), ('graphiti', 't3-graphiti-mcp')]
@@ -272,7 +350,9 @@ def install(force=False):
     subprocess.run(['systemctl', '--user', 'enable', '--now', *(n for _, n in names)], check=True)
     assert before == settings(), 'Model settings changed during installation'
     result = {'backup': str(backup), 'models': before, 'installed': True,
-              'force_overwritten': runtime_result['force_overwritten']}
+              'force_overwritten': runtime_result['force_overwritten'],
+              'updated_mcp_configs': mcp_sync['updated'],
+              'skipped_mcp_configs': mcp_sync['skipped']}
     if runtime_result['force_overwritten']:
         result['force_overwritten_note'] = (
             'Local edits were backed up under .harness-backups/ before replacement.')
@@ -322,10 +402,15 @@ if __name__ == '__main__':
     parser.add_argument('command', choices=['install', 'report', 'metrics'])
     parser.add_argument('--force', action='store_true',
                         help='Back up and replace managed files whose hashes are not recognized.')
+    parser.add_argument('--pi-mcp-json',
+                        help='Pi mcp.json path. Overrides PI_MCP_JSON. '
+                             'Default: t3-code/agent/mcp.json.')
     args = parser.parse_args()
     if args.force and args.command != 'install':
         parser.error('--force is only valid with install')
+    if args.pi_mcp_json and args.command != 'install':
+        parser.error('--pi-mcp-json is only valid with install')
     if args.command == 'install':
-        install(force=args.force)
+        install(force=args.force, pi_mcp_json=args.pi_mcp_json)
     else:
         {'report': report, 'metrics': metrics}[args.command]()

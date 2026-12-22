@@ -49,6 +49,23 @@ It keeps earlier files and a database copy in `.harness-backups/maintenance-<tim
 inside `HEXSTRIKE_ROOT`.
 The backup manifest records the original paths and links.
 
+The installer then syncs MCP endpoints in existing client configs:
+Pi `mcp.json`, `~/.grok/config.toml`, and `~/.codex/config.toml`.
+Pi defaults to `t3-code/agent/mcp.json`. Set `PI_MCP_JSON` or pass
+`--pi-mcp-json` when that file lives somewhere else:
+
+```sh
+export PI_MCP_JSON=/ABS/PATH/TO/mcp.json
+python3 maintain.py install
+```
+
+A missing default `mcp.json`, `~/.grok/config.toml`, or `~/.codex/config.toml`
+is skipped. Install continues, and the JSON summary lists
+`updated_mcp_configs` and `skipped_mcp_configs`.
+If `PI_MCP_JSON` or `--pi-mcp-json` names a file that does not exist,
+install stops before copying runtime files. That override is treated as a
+required path, so a typo does not silently skip the Pi update.
+
 3. Check configuration and services.
 
 ```sh
