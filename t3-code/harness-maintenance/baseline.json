@@ -1,11 +1,32 @@
 {
-  ".env.example": "37f5b88fc9f7d7fb67c304410557d55a58bed50e16765f80f551e0d6588fbc43",
+  ".env.example": [
+    "c2178f0d873366b81c1342c2313156cf0fe60f7c4c5b4836ff3ca58c1c22db91",
+    "99e92669efe05797794c881b471fcdfc95b8dc9a82fafa73c24f61d080a00d4a",
+    "ccc90e62a42f0e522ae6717964e3f215bd53e0d7b8b3dbb65b1e4bcd3e71fdc2"
+  ],
   "ensure-harness.sh": "424731ebf5ea3778e9bfbb7d5e549d432b0ab5d6b52ae70945abbb4434b68449",
-  "strix_integration.py": "9f1302cac8098e6de3bf981e4e9e0ee34854bcb36b9307d595750dc52c66bd65",
-  "hexstrix/planning.py": "b5f739d95be8b6a6939524583b7cc6d4cfa6c95889f8a69e0c16a283b374efbb",
+  "strix_integration.py": [
+    "4ba65d10e05a9d3c81abf178bb3fc322226376292c2f20f84de37c6e338354b1",
+    "bd6c2c5ed098ea9d2bd0cffc6f11bcd4d59ec130f6131bc8911c212f21898dca",
+    "1bdb3b5fd4813a963fa1aa1f30bd010492e00c1f610657c36462a8a57c4a2ba5"
+  ],
+  "hexstrix/planning.py": [
+    "3e26811351386a6561de43f7c22271a9ba0d6468d65ba4dad1d9e1ac606b4ad4",
+    "49132f3ab88cf389b7dbe067a9b79679a268ff8532710cb477a77101c9a1512d"
+  ],
   "hexstrix/storage.py": "477ff9a9f44ab6f4e2e988fc79249d130e3422d6feb46da3431ee5af5602dc2f",
-  "scripts/engagement.py": "b5c437f4b99436280e4234d402a5a210a0d17efe4af1a24dbf2f838e3acdb6c1",
+  "scripts/engagement.py": [
+    "e3737fbf1051211b8446bb9ca9fd4a541d87dceede569dfe4c64823616f495e1",
+    "b168072ed1772c35f91301ad51941ec4722361d50bdbfd853eacfdbc91df362b",
+    "5ac1425483830b54d76f549c9c93dce9aea2d74f526b7a4b621d6c224274d865"
+  ],
   "scripts/validate-memory.py": null,
-  "tests/test_harness_runtime.py": "e43f7437207c1e4a3223d4686c45b200f8359ae28f87ca71092100b0eba19762",
-  "tests/test_model_accounting.py": null
+  "tests/test_harness_runtime.py": [
+    "1f5f7e117fc185e338f9846a53e8a7348186b14774886a09e8ac91a0a96d015f",
+    "d8d444ccb8b87cb39a73c0bec437aa94e15f1f3d99c4c32aef5898ebbcdc14ef"
+  ],
+  "tests/test_model_accounting.py": [
+    null,
+    "acb3ea645232209e30c7e26d2cea383662ace9a624e54cf5a584392386c1bad4"
+  ]
 }

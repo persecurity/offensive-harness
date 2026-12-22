@@ -56,6 +56,110 @@ def settings(root=None):
     return result
 
 
+def file_digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def known_hashes(expected):
+    """Normalize a baseline.json entry to the set of accepted prior hashes.
+
+    Entries may be a SHA-256 hex string, null (file was absent upstream), or a
+    list of those values so upgrades can accept several known safe versions.
+    """
+    if expected is None or isinstance(expected, str):
+        values = [expected]
+    elif isinstance(expected, list):
+        values = expected
+    else:
+        raise RuntimeError(f'Invalid baseline.json entry: {expected!r}')
+    accepted = set()
+    for item in values:
+        if item is None or isinstance(item, str):
+            accepted.add(item)
+        else:
+            raise RuntimeError(f'Invalid baseline.json entry: {expected!r}')
+    return accepted
+
+
+def inspect_managed_files(root, baseline=None, runtime_dir=None):
+    """Return (changed, missing) managed paths relative to the HexStrike root."""
+    root = Path(root)
+    runtime_dir = Path(runtime_dir) if runtime_dir is not None else HERE / 'runtime'
+    if baseline is None:
+        baseline = json.loads((HERE / 'baseline.json').read_text())
+    changed = []
+    missing = []
+    for relative, expected in baseline.items():
+        path = root / relative
+        source = runtime_dir / relative
+        accepted = known_hashes(expected)
+        desired = file_digest(source)
+        if path.exists():
+            actual = file_digest(path)
+            if actual != desired and actual not in accepted:
+                changed.append(relative)
+        elif None not in accepted:
+            missing.append(relative)
+    return changed, missing
+
+
+def check_managed_files(root, force=False, baseline=None, runtime_dir=None):
+    """Refuse unknown local edits unless --force is set. Return drifted paths."""
+    changed, missing = inspect_managed_files(root, baseline=baseline, runtime_dir=runtime_dir)
+    if missing:
+        raise RuntimeError('Expected source file is missing: ' + ', '.join(missing))
+    if changed and not force:
+        raise RuntimeError(
+            'File changed since preparation: ' + ', '.join(changed) +
+            '. Re-run maintain.py install --force to back up and replace these files.')
+    return changed
+
+
+def install_runtime_files(root, force=False, baseline=None, runtime_dir=None):
+    """Check managed hashes, back up existing files, and copy the runtime tree.
+
+    Existing .env is never read or written here. Every replaced file is copied
+    into .harness-backups/ before it is overwritten.
+    """
+    root = Path(root)
+    runtime_dir = Path(runtime_dir) if runtime_dir is not None else HERE / 'runtime'
+    drifted = check_managed_files(root, force=force, baseline=baseline, runtime_dir=runtime_dir)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    backup = root / '.harness-backups' / ('maintenance-' + stamp)
+    backup.mkdir(parents=True, mode=0o700)
+    manifest = []
+
+    def preserve(path):
+        path = Path(path)
+        entry = {'path': str(path), 'existed': path.exists() or path.is_symlink()}
+        if path.is_symlink():
+            entry['link'] = os.readlink(path)
+        elif path.exists():
+            name = hashlib.sha256(str(path).encode()).hexdigest()
+            shutil.copy2(path, backup / name)
+            entry['backup'] = name
+        manifest.append(entry)
+        (backup / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+
+    def replace_file(source, destination):
+        preserve(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(destination.name + '.maintenance-tmp')
+        shutil.copy2(source, temporary)
+        os.replace(temporary, destination)
+
+    for source in sorted(runtime_dir.rglob('*')):
+        if source.is_file() and '__pycache__' not in source.parts:
+            replace_file(source, root / source.relative_to(runtime_dir))
+    force_overwritten = drifted if force else []
+    return {
+        'backup': backup,
+        'manifest': manifest,
+        'preserve': preserve,
+        'force_overwritten': force_overwritten,
+    }
+
+
 def unit_text(component, root=None):
     root = resolve_root(root)
     # systemd expands percent specifiers even inside quoted strings.
@@ -84,48 +188,20 @@ WantedBy=default.target
 '''
 
 
-def install():
+def install(force=False):
     root = resolve_root()
-    baseline = json.loads((HERE / 'baseline.json').read_text())
-    for relative, expected in baseline.items():
-        path = root / relative
-        source = HERE / 'runtime' / relative
-        if path.exists():
-            actual = hashlib.sha256(path.read_bytes()).hexdigest()
-            desired = hashlib.sha256(source.read_bytes()).hexdigest()
-            if actual not in {expected, desired}:
-                raise RuntimeError(f'File changed since preparation: {relative}')
-        elif expected is not None:
-            raise RuntimeError(f'Expected source file is missing: {relative}')
+    check_managed_files(root, force=force)
     database = root / 'hexstrix_data/workspace.sqlite3'
     if database.exists():
         with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as db:
             active = db.execute("SELECT count(*) FROM runs WHERE status IN ('planning','running','cancelling')").fetchone()[0]
             if active:
                 raise RuntimeError('Workspace has active work; service restart was not attempted')
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    backup = root / '.harness-backups' / ('maintenance-' + stamp)
-    backup.mkdir(parents=True, mode=0o700)
-    manifest = []
-
-    def preserve(path):
-        path = Path(path)
-        entry = {'path': str(path), 'existed': path.exists() or path.is_symlink()}
-        if path.is_symlink():
-            entry['link'] = os.readlink(path)
-        elif path.exists():
-            name = hashlib.sha256(str(path).encode()).hexdigest()
-            shutil.copy2(path, backup / name)
-            entry['backup'] = name
-        manifest.append(entry)
-        (backup / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-
-    def replace_file(source, destination):
-        preserve(destination)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_name(destination.name + '.maintenance-tmp')
-        shutil.copy2(source, temporary)
-        os.replace(temporary, destination)
+    # Existing .env remains the source of model settings and secrets.
+    before = settings()
+    runtime_result = install_runtime_files(root, force=force)
+    backup = runtime_result['backup']
+    preserve = runtime_result['preserve']
 
     def link(source, destination):
         if destination.is_symlink() and destination.resolve() == source.resolve():
@@ -136,11 +212,6 @@ def install():
         temporary.symlink_to(source)
         os.replace(temporary, destination)
 
-    # Existing .env remains the source of model settings and secrets.
-    before = settings()
-    for source in sorted((HERE / 'runtime').rglob('*')):
-        if source.is_file() and '__pycache__' not in source.parts:
-            replace_file(source, root / source.relative_to(HERE / 'runtime'))
     skill_dirs = {
         'grok': Path.home() / '.grok/skills/pentest-ops-brain',
         'pi': T3 / 'agent/skills/pentest-ops-brain',
@@ -200,7 +271,12 @@ def install():
     subprocess.run(['systemctl', '--user', 'daemon-reload'], check=True)
     subprocess.run(['systemctl', '--user', 'enable', '--now', *(n for _, n in names)], check=True)
     assert before == settings(), 'Model settings changed during installation'
-    print(json.dumps({'backup': str(backup), 'models': before, 'installed': True}, indent=2))
+    result = {'backup': str(backup), 'models': before, 'installed': True,
+              'force_overwritten': runtime_result['force_overwritten']}
+    if runtime_result['force_overwritten']:
+        result['force_overwritten_note'] = (
+            'Local edits were backed up under .harness-backups/ before replacement.')
+    print(json.dumps(result, indent=2))
 
 
 def report():
@@ -244,5 +320,12 @@ def metrics():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['install', 'report', 'metrics'])
+    parser.add_argument('--force', action='store_true',
+                        help='Back up and replace managed files whose hashes are not recognized.')
     args = parser.parse_args()
-    {'install': install, 'report': report, 'metrics': metrics}[args.command]()
+    if args.force and args.command != 'install':
+        parser.error('--force is only valid with install')
+    if args.command == 'install':
+        install(force=args.force)
+    else:
+        {'report': report, 'metrics': metrics}[args.command]()
