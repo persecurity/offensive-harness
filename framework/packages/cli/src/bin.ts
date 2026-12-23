@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-const HELP = `hydra — swarm adversarial testing framework (P3)
+const HELP = `hydra — swarm adversarial testing framework (P4)
 
 Usage:
+  hydra control stop|restart|status
+  hydra review show <runId> <leaf> --db <file>
+  hydra review configure|notes|decide|reopen|retest <runId> <change.yaml> --revision <n> --db <file>
+  hydra review automatic <runId> <ref.yaml> --verdict <verdict.json> --revision <n> --db <file>
+  hydra review assess <runId> <request.yaml> --catalog <models.json> --send --revision <n> --db <file>
   hydra evidence import <runId> <leaf> <trace.jsonl> --revision <n> --db <file> [--pointer <path>]
   hydra evidence list|verify <runId> --db <file>
   hydra evidence read <runId> <evidenceId> --db <file>
@@ -27,6 +32,18 @@ Notes:
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, sub] = argv;
+  if (cmd === "control") {
+    if (argv.length !== 2 || (sub !== "stop" && sub !== "restart" && sub !== "status"))
+      throw Error("Expected stop, restart or status");
+    const { browserControl } = await import("@hydra/execution");
+    console.log(JSON.stringify(await browserControl(sub)));
+    return 0;
+  }
+  if (cmd === "review") {
+    const { reviewCommand } = await import("./review.js");
+    console.log(JSON.stringify(await reviewCommand(argv.slice(1)), null, 2));
+    return 0;
+  }
   if (cmd === "evidence") {
     const { evidenceCommand } = await import("./evidence.js");
     console.log(JSON.stringify(evidenceCommand(argv.slice(1)), null, 2));

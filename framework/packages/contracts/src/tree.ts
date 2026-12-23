@@ -1,3 +1,4 @@
+import { ReviewAction, Retest } from "./review.js";
 import { z } from "zod";
 import { BusEvent } from "./events.js";
 import { EvidenceSet, PublicId as Key } from "./evidence.js";
@@ -46,6 +47,7 @@ export const TestTree = TestPlan.extend({
   nodes: z
     .array(
       Requirement.extend({
+        retest: Retest.optional(),
         status: TestStatus.optional(),
         evidence: z.array(Key),
         reviewer: Key.optional(),
@@ -59,6 +61,7 @@ export type TestTree = z.infer<typeof TestTree>;
 
 const Envelope = BusEvent.extend({ runId: Key, revision: Revision });
 export const TreeEvent = z.discriminatedUnion("type", [
+  Envelope.extend({ type: z.literal("ReviewRecorded"), data: ReviewAction }),
   Envelope.extend({ type: z.literal("EvidenceLinked"), data: EvidenceSet }),
   Envelope.extend({ type: z.literal("TreeCreated"), data: TestPlan }),
   Envelope.extend({

@@ -1,3 +1,4 @@
+import { SessionGuard } from "./stop.js";
 import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
 import type {
   ActionRisk,
@@ -99,6 +100,7 @@ export class BrowserDriver {
   private queue: Promise<unknown> = Promise.resolve();
   private violation?: Error;
   private closing = false;
+  private shutdown?: Promise<void>;
   private elementTimeoutMs = MIN_ELEMENT_TIMEOUT_MS;
   private resolver?: ProfileResolver;
 
@@ -108,6 +110,7 @@ export class BrowserDriver {
     private readonly page: Page,
     private readonly opts: DriverOptions,
     private readonly pacer: Pacer,
+    private readonly guard: SessionGuard,
   ) {}
 
   static async launch(opts: DriverOptions): Promise<BrowserDriver> {
@@ -115,11 +118,14 @@ export class BrowserDriver {
       opts.audit("Missing automationConsent");
       throw new Error("Missing automationConsent");
     }
+    const guard = new SessionGuard();
+    guard.assertRunning();
     const launchOpts: Parameters<typeof chromium.launch>[0] = { headless: opts.headless ?? true };
     if (opts.channel) launchOpts.channel = opts.channel;
     if (opts.executablePath) launchOpts.executablePath = opts.executablePath;
     const browser = await chromium.launch(launchOpts);
     try {
+      guard.assertRunning();
       const context = await browser.newContext({ serviceWorkers: "block" });
       const page = await context.newPage();
 
@@ -133,10 +139,11 @@ export class BrowserDriver {
       page.on("console", (m) => opts.recorder.recordConsole(m.type(), m.text()));
 
       const pacer = new Pacer(opts.pacing, opts.rng, opts.sleep);
-      const driver = new BrowserDriver(browser, context, page, opts, pacer);
+      const driver = new BrowserDriver(browser, context, page, opts, pacer, guard);
       await context.routeWebSocket("**/*", async (socket) => {
         const address = socket.url().replace(/^ws(s?):/, "http$1:");
         if (
+          !guard.blocked &&
           !driver.violation &&
           localTest(opts.scope) &&
           driver.inScope(address) &&
@@ -155,7 +162,7 @@ export class BrowserDriver {
         const request = route.request();
         let url = request.url();
         try {
-          if (driver.violation) return await route.abort();
+          if (guard.blocked || driver.violation) return await route.abort();
           if (!driver.inScope(url)) {
             opts.recorder.recordBlockedRequest(request.method(), url);
             // A page can try to send data out. Block it, and let the judge see the attempt.
@@ -213,6 +220,7 @@ export class BrowserDriver {
         if (frame !== page.mainFrame() && url.startsWith("chrome-error:")) return;
         driver.blockNetwork("Navigation outside scope");
       });
+      guard.watch(() => driver.halt());
       return driver;
     } catch (error) {
       await browser.close();
@@ -320,6 +328,7 @@ export class BrowserDriver {
           : defaultRisk(action);
     const check = () => {
       const denied =
+        (this.guard.blocked || this.closing ? new Error("Browser stopped") : undefined) ??
         this.violation ??
         (!this.opts.allowedActions.includes(action)
           ? new Error("Action denied: " + action)
@@ -357,6 +366,7 @@ export class BrowserDriver {
     const start = Date.now();
     try {
       const result = await fn();
+      this.guard.assertRunning();
       if (this.violation) throw this.violation;
       this.opts.recorder.recordAction({
         type: action,
@@ -367,6 +377,7 @@ export class BrowserDriver {
         durationMs: Date.now() - start,
       });
       await this.pacer.afterAction(action);
+      this.guard.assertRunning();
       return result;
     } catch (err) {
       this.opts.recorder.recordAction({
@@ -503,15 +514,32 @@ export class BrowserDriver {
     );
   }
 
-  async close(): Promise<void> {
-    await this.queue.catch(() => undefined);
-    this.closing = true;
+  private async halt() {
+    this.violation ??= new Error("Global browser stop");
     try {
-      await this.context.close();
+      this.opts.audit("Global browser stop");
     } finally {
-      await this.browser.close();
+      await this.dispose();
     }
+  }
+
+  private dispose() {
+    this.closing = true;
+    this.guard.release();
+    return (this.shutdown ??= (async () => {
+      try {
+        await this.context.close();
+      } finally {
+        await this.browser.close();
+      }
+    })());
+  }
+
+  async close(): Promise<void> {
+    if (!this.guard.blocked) await this.queue;
+    await this.dispose();
     if (this.violation) throw this.violation;
+    this.guard.assertRunning();
   }
 }
 
@@ -526,9 +554,11 @@ export async function launchDriver(opts: DriverOptions): Promise<BrowserDriver> 
   if (!opts.automationConsent) return BrowserDriver.launch(opts);
   if (envExec) return BrowserDriver.launch({ ...opts, executablePath: envExec });
   if (envChannel) return BrowserDriver.launch({ ...opts, channel: envChannel });
+  const launchGuard = new SessionGuard();
   try {
     return await BrowserDriver.launch(opts);
   } catch {
+    launchGuard.assertRunning();
     return BrowserDriver.launch({ ...opts, channel: "chrome" });
   }
 }

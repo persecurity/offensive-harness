@@ -5,6 +5,7 @@ export const BusEventType = z.enum([
   "RunStarted",
   "TreeCreated",
   "EvidenceLinked",
+  "ReviewRecorded",
   "TestStatusChanged",
   "TaskAssigned",
   "PayloadProposed",

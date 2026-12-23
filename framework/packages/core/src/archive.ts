@@ -7,6 +7,7 @@ import {
   PublicId,
 } from "@hydra/contracts";
 import { createTree, changeStatus, linkEvidence } from "@hydra/test-tree";
+import { recordReview, checkReservation } from "./review.js";
 import { verify } from "@hydra/evidence";
 
 export function checkReview(tree: TestTree, change: TestChange) {
@@ -49,9 +50,17 @@ export function replay(runId: string, events: TreeEvent[]) {
   )
     throw Error("Missing initial event");
   let tree = createTree(initial.data);
+  const past = [initial] as TreeEvent[];
   for (const event of changes) {
     if (event.runId !== runId || event.revision !== tree.revision + 1)
       throw Error("Invalid event sequence");
+    if (event.type === "ReviewRecorded") {
+      tree = recordReview(tree, event.data, past);
+      past.push(event);
+      continue;
+    }
+    if (event.type === "EvidenceLinked") checkReservation(tree, past, event.data);
+    past.push(event);
     if (event.type === "EvidenceLinked") {
       tree = linkEvidence(tree, event.data);
       continue;

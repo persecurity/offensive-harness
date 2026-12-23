@@ -3,7 +3,8 @@ import { Files, migrate, indexEvent, sets, verify, parseEvidence } from "@hydra/
 import { checkReview, pack, unpack, replay, sameSelection } from "./archive.js";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { TestChange, TestTree, TreeEvent } from "@hydra/contracts";
+import { recordReview, inspectReview, checkReservation } from "./review.js";
+import { TestChange, TestTree, TreeEvent, ReviewAction } from "@hydra/contracts";
 import { createTree, changeStatus, coverage, linkEvidence } from "@hydra/test-tree";
 export { coverage };
 
@@ -186,8 +187,15 @@ export class TreeStore {
       } else {
         const current = this.load(runId);
         if (current.revision !== revision - 1) throw Error("Stale revision");
-        if (event.type === "TestStatusChanged") {
-          const node = checkReview(current, event.data);
+        if (event.type === "TestStatusChanged" || event.type === "ReviewRecorded") {
+          const node =
+            event.type === "TestStatusChanged"
+              ? checkReview(current, event.data)
+              : event.data.kind === "retest" ||
+                  event.data.kind === "notes" ||
+                  event.data.kind === "usage"
+                ? undefined
+                : current.nodes.find((n) => n.id === event.data.nodeId);
           if (node) {
             const set = sets(this.db, runId)
               .filter((s) => s.nodeId === node.id)
@@ -203,7 +211,8 @@ export class TreeStore {
             )
               throw Error("Unrelated evidence");
             // An inconclusive decision must stay possible after the loss of a file.
-            if (event.data.status !== "inconclusive") verify(set, (hash) => this.files.read(hash));
+            if (event.type === "ReviewRecorded" || event.data.status !== "inconclusive")
+              verify(set, (hash) => this.files.read(hash));
           }
         }
         if (files && event.type === "EvidenceLinked") {
@@ -244,8 +253,31 @@ export class TreeStore {
       });
       return tree;
     }
+    checkReservation(tree, this.history(runId), set);
     const next = linkEvidence(tree, set);
     return this.commit(next, { type: "EvidenceLinked", data: set }, files);
+  }
+
+  review(runId: string, nodeId: string) {
+    return this.transaction(() => {
+      const { checkpoint, events } = this.checkedHistory(runId);
+      const leaf = checkpoint.nodes.find((n) => n.id === nodeId);
+      const set = sets(this.db, runId).find(
+        (s) =>
+          s.nodeId === nodeId &&
+          s.evidenceVersion === leaf?.evidenceVersion &&
+          s.attemptId === leaf.attemptId,
+      );
+      return inspectReview(checkpoint, events, nodeId, set, (hash) => this.files.read(hash));
+    }, false);
+  }
+
+  recordReview(runId: string, expectedRevision: number, input: unknown) {
+    const action = ReviewAction.parse(input);
+    const { checkpoint, events } = this.transaction(() => this.checkedHistory(runId), false);
+    if (checkpoint.revision !== expectedRevision) throw Error("Stale revision");
+    const next = recordReview(checkpoint, action, events);
+    return this.commit(next, { type: "ReviewRecorded", data: action });
   }
 
   evidence(runId: string) {

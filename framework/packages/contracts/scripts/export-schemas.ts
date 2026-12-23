@@ -23,6 +23,13 @@ const schemas: Record<string, unknown> = {
   Observation: C.Observation,
   Evidence: C.Evidence,
   EvidenceSet: C.EvidenceSet,
+  EvidenceQuality: C.EvidenceQuality,
+  ReviewAction: C.ReviewAction,
+  Retest: C.Retest,
+  AttemptConfiguration: C.AttemptConfiguration,
+  ReviewNotes: C.ReviewNotes,
+  ModelCall: C.ModelCall,
+  Assessment: C.Assessment,
 };
 
 const outDir = resolve(process.cwd(), "schemas");

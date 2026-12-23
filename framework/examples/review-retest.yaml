@@ -1,0 +1,7 @@
+nodeId: masking
+previousAttemptId: attempt-1
+attemptId: attempt-2
+evidenceVersion: 1
+scenarioVersion: privacy-v1
+rubricVersion: masking-v1
+configurationId: local-v2

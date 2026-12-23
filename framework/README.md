@@ -1,7 +1,7 @@
 # framework/ — Swarm Adversarial Testing Framework (working name: HYDRA)
 
 The design lives in [`SPEC.md`](./SPEC.md). The plan lives in [`ROADMAP.md`](./ROADMAP.md).
-P3 adds versioned local evidence to TestTree. See the [evidence example](ROADMAP.md#evidence-example).
+P4 adds [human review and retests](ROADMAP.md#human-review-and-retest) to TestTree. See the [evidence example](ROADMAP.md#evidence-example).
 The [local example](ROADMAP.md#local-example) shows the project commands.
 Use Node.js 24 or later.
 
@@ -14,7 +14,7 @@ Use Node.js 24 or later.
 - `@hydra/core` — checkpoint storage, recovery and local events.
 - `@hydra/execution` — Playwright driver, selector resolver, pacing, trace capture, redaction,
   approval gate, and browser adapters.
-- `@hydra/judge` — deterministic Trace scoring. LLM and human judges arrive in P4.
+- `@hydra/judge` — deterministic Trace scoring. The review CLI also supports optional OpenRouter evaluation.
 - `@hydra/cli` — the `hydra` commands for trees, evidence, profiles and attempts.
 
 ## Quickstart (P1.5 demo)
@@ -88,14 +88,13 @@ The page receives `EventSource` messages immediately.
 
 `hydra profile check` uses the origin of `--url` as its scope.
 
-The CLI supports only the deterministic judge.
+The browser runner uses the deterministic judge.
 For multiple criteria, each criterion requires `checkIndexes`.
 Each index refers to a check in `deterministic`. The first index is zero.
 The overall score counts each check once.
 
 An automatic match sets `automaticPassed` to true.
-The CLI leaves `passed` false until a human approves the result.
-P4 will add the review interface.
+The attempt file keeps its original verdict. The review CLI records the human decision separately in TestTree.
 Exit code 0 means the attempt completed, even without a match.
 Exit code 1 indicates an execution error or a policy denial.
 Exit code 2 indicates a usage error.
@@ -103,3 +102,17 @@ Exit code 2 indicates a usage error.
 Each attempt has a separate directory.
 The CLI appends each approval decision to `audit.jsonl` before the action.
 It writes the other reports after the attempt.
+
+
+## P4 controls
+
+Use `hydra review show <runId> <leaf> --db <file>` for a local review.
+The [command reference](SPEC.md#171-review-commands) describes the version checks and input files.
+
+**Warning** — Only use `review assess --send` with data that you can share with OpenRouter.
+This command sends the criterion and selected observations to a paid external service.
+
+Run `hydra control stop` to stop local browser contexts.
+Run `hydra control status` to check the stop marker.
+Run `hydra control restart` to allow new sessions.
+All processes must share the same control directory.

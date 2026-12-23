@@ -17,3 +17,4 @@ One file per decision. Format: Context / Decision / Consequences.
 | [0011](0011-test-tree.md) | Local requirement state and event history | Accepted |
 | [0012](0012-judge-raw-input.md) | Raw judge input in memory | Accepted |
 | [0013](0013-local-evidence.md) | Versioned local evidence | Accepted |
+| [0014](0014-versioned-review.md) | Human review and retest history | Accepted |

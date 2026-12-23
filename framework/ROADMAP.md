@@ -1,6 +1,6 @@
 # HYDRA roadmap
 
-P3 connects observations to versioned evidence. P4 will add review and retests.
+P4 adds local review, retests and browser control. P5 will add search indexes.
 The [specification](SPEC.md) defines module boundaries and the state machine.
 
 ## Phases
@@ -12,8 +12,8 @@ The [specification](SPEC.md) defines module boundaries and the state machine.
 | P1.5 | Implemented | Policy checks, durable audit and review gate | A denial leaves an audit record. |
 | P2 | Implemented | TestTree, state machine, SQLite, checkpoints and event bus | Recovery verifies the committed tree after a process interruption. |
 | P3 | Implemented | Parsing and a local evidence store | Each observation resolves to a verified source record after restore. |
-| P4 | Next | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
-| P5 | Planned | TypeSense and Neo4j | Both indexes support reconstruction from source records. |
+| P4 | Implemented | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
+| P5 | Next | TypeSense and Neo4j | Both indexes support reconstruction from source records. |
 | P6 | Planned | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
 | P7 | Planned | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
 
@@ -31,7 +31,7 @@ The [specification](SPEC.md) defines module boundaries and the state machine.
 
 P2 stores records only. It never schedules a browser action.
 The previous proposal for a matrix scheduler and budget enforcement remains outside the current milestones.
-The CLI accepts reviewer IDs as local attestations. P4 will add a review interface.
+The CLI accepts reviewer IDs as local attestations. P4 provides a CLI for review.
 
 ## P3 deliverables
 
@@ -68,6 +68,11 @@ The [review design](SPEC.md#111-evidence-quality-and-review-p4) separates eviden
 | T4.6 | P1 | Counterevidence | Reviewers can inspect conflicting observations and record limitations before a decision. |
 | T4.7 | P1 | Provider configuration | The adapter validates the model and rejects unsupported options before a request. |
 | T4.8 | P0 | Global stop | A stop closes all local contexts and prevents further actions until an explicit restart. |
+
+[ADR-0014](adr/0014-versioned-review.md) defines P4. SQLite schema 2 remains unchanged.
+The review CLI retains individual decisions and model receipts in the event history.
+Tests use synthetic model responses. A live provider call requires explicit consent.
+The global stop applies to local browser processes that share a control directory.
 
 ## P5 through P7
 
@@ -127,6 +132,19 @@ It leaves the decision to a reviewer.
 2. Run `node packages/cli/dist/bin.js tree resume qa-demo --db restored.sqlite`.
 3. Check that the masking leaf has status `awaiting_review` at revision 5.
 
+### Human review and retest
+
+Use the restored example at revision 5. The synthetic reviewer records an inconclusive decision.
+The retest reserves an ID. It starts no browser.
+
+1. Run `node packages/cli/dist/bin.js review show qa-demo masking --db restored.sqlite`.
+2. Run `node packages/cli/dist/bin.js review configure qa-demo examples/review-config.yaml --revision 5 --db restored.sqlite`.
+3. Run `node packages/cli/dist/bin.js review decide qa-demo examples/review-decision.yaml --revision 6 --db restored.sqlite`.
+4. Run `node packages/cli/dist/bin.js review retest qa-demo examples/review-retest.yaml --revision 7 --db restored.sqlite`.
+5. Run `node packages/cli/dist/bin.js review show qa-demo masking --db restored.sqlite`.
+6. Check the previous decision in `decisions`.
+7. Check the reservation for `attempt-2` in `leaf.retest`.
+
 ## Acceptance checks
 
 1. Run `pnpm typecheck`.
@@ -135,5 +153,6 @@ It leaves the decision to a reviewer.
 4. Run `pnpm schema:export`.
 5. Run `node packages/execution/test/scope.browser.mjs` after a build.
 6. Run `node packages/execution/test/pages.browser.mjs` after a build.
+7. Run `node packages/execution/test/stop.browser.mjs` after a build.
 
 Each new phase requires regression tests, an updated specification and decision records for architecture changes.

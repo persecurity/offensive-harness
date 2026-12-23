@@ -5,3 +5,4 @@ export * from "./profile.js";
 export * from "./trace.js";
 export * from "./driver.js";
 export * from "./surface.js";
+export { browserControl } from "./stop.js";

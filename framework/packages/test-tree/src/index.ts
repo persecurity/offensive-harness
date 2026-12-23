@@ -70,7 +70,10 @@ export function changeStatus(tree: TestTree, input: unknown): TestTree {
   const node = index.get(nodeId);
   if (!node?.status) throw Error("Expected a test leaf");
   if (!moves[node.status].includes(status)) throw Error("Invalid status transition");
-  if (status === "ready" && node.dependsOn.some((id) => index.get(id)?.status !== "passed"))
+  if (
+    (status === "ready" || status === "running") &&
+    node.dependsOn.some((id) => index.get(id)?.status !== "passed")
+  )
     throw Error("Unmet dependency");
   const review = node.status === "awaiting_review";
   if (review !== Boolean(reviewer)) throw Error("Only review decisions require a reviewer");
@@ -81,6 +84,7 @@ export function changeStatus(tree: TestTree, input: unknown): TestTree {
     ...node,
     status,
     reviewer,
+    retest: undefined,
     attemptId: review || status === "awaiting_review" ? node.attemptId : undefined,
     evidence: review ? node.evidence : [...new Set(change.evidence)],
   };
@@ -106,10 +110,18 @@ export function linkEvidence(
   set: import("@hydra/contracts").EvidenceSet,
 ): TestTree {
   const leaf = tree.nodes.find((n) => n.id === set.nodeId);
+  const changed =
+    leaf?.attemptId === set.attemptId &&
+    !!leaf.evidenceVersion &&
+    ["passed", "failed", "inconclusive", "awaiting_review"].includes(leaf.status ?? "");
+  if (leaf?.retest && leaf.retest.attemptId !== set.attemptId)
+    throw Error("Expected reserved retest attempt");
   if (
     tree.runId !== set.runId ||
     !leaf ||
-    (leaf.status !== "running" && !(leaf.status === "awaiting_review" && !leaf.evidenceVersion))
+    (!changed &&
+      leaf.status !== "running" &&
+      !(leaf.status === "awaiting_review" && !leaf.evidenceVersion))
   )
     throw Error("Expected a running leaf or legacy pending review");
   if (set.evidenceVersion !== (leaf.evidenceVersion ?? 0) + 1)
@@ -117,6 +129,8 @@ export function linkEvidence(
   const evidence = set.records.map((record) => record.evidence.id);
   const updated = {
     ...leaf,
+    ...(changed ? { status: "running" as const, reviewer: undefined } : {}),
+    retest: undefined,
     evidence,
     attemptId: set.attemptId,
     evidenceVersion: set.evidenceVersion,

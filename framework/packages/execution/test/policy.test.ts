@@ -201,3 +201,34 @@ it("keeps explicit modify approval for local edits", async () => {
   page.url.mockReturnValue(base);
   await expect(driver.type("field", "sample")).rejects.toThrow("Approval denied");
 });
+
+it("stops all contexts, rejects queued actions and keeps old drivers stopped after restart", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { browserControl } = await import("../src/stop.js");
+  const dir = mkdtempSync(join(tmpdir(), "hydra-control-"));
+  vi.stubEnv("HYDRA_CONTROL_DIR", dir);
+  try {
+    const left = await setup();
+    const right = await setup();
+    const queued = right.driver.goto(scope[0]!);
+    const check = expect(queued).rejects.toThrow(/stopped/);
+    expect(await browserControl("stop")).toEqual({ stopped: true });
+    await check;
+    for (const instance of [left, right]) {
+      expect(instance.context.close).toHaveBeenCalledOnce();
+      expect(instance.browser.close).toHaveBeenCalledOnce();
+      expect(instance.page.goto).not.toHaveBeenCalled();
+    }
+    await expect(setup()).rejects.toThrow(/Global browser stop/);
+    await browserControl("restart");
+    await expect(left.driver.goto(scope[0]!)).rejects.toThrow(/stopped/);
+    const fresh = await setup();
+    await fresh.driver.goto(scope[0]!);
+    await fresh.driver.close();
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

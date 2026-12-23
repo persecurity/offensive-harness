@@ -13,3 +13,4 @@ export * from "./events.js";
 export * from "./redaction.js";
 export * from "./tree.js";
 export * from "./evidence.js";
+export * from "./review.js";

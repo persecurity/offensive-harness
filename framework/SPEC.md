@@ -1,8 +1,8 @@
 # HYDRA — Technical specification
 
-Version 0.3 · Single machine · MIT · P3
+Version 0.4 · Single machine · MIT · P4
 
-P3 is the current implementation. Sections marked P4 or later describe planned work.
+P4 is the current implementation. Sections marked P5 or later describe planned work.
 
 ## 1. Overview
 
@@ -15,8 +15,8 @@ The browser runner records individual attempts separately.
 
 Use HYDRA only for systems you own or have written permission to test.
 The operator controls scope, actions and approvals.
-P3 supports local project records and one browser attempt per run command.
-Distributed execution, automatic scheduling and remote workers remain outside P3.
+P4 supports local project records and one browser attempt per run command.
+Distributed execution, automatic scheduling and remote workers remain outside P4.
 
 ### 1.2 Design principles
 
@@ -73,19 +73,19 @@ flowchart LR
   CLI --> Governance --> Execution --> Trace
   Trace --> Evaluation
   Trace --> Parsing --> EvidenceStore
-  EvidenceStore -. References .-> Evaluation
+  EvidenceStore --> Evaluation
   EvidenceStore --> SQLite
   EvidenceStore --> Artifacts
   Core --> EvidenceStore
-  Evaluation -. P4 .-> Review
-  Review -. Decision .-> Operator
+  Evaluation --> Review
+  Review --> Operator
   SQLite -. P5 .-> Search
   Reasoning -. P6 .-> Operator
   Generation -. P6 .-> Operator
 ```
 
 The solid arrows show current interfaces. The dotted arrows show planned interfaces.
-The operator imports one saved trace into a running leaf.
+The operator imports a saved trace into a running leaf or changes the selection for an existing review.
 The trace and tree must share a run ID. Import never starts a browser or a model.
 
 ### 3.3 Decision records
@@ -93,6 +93,7 @@ The trace and tree must share a run ID. Import never starts a browser or a model
 [ADR-0011](adr/0011-test-tree.md) defines the operational store and event boundary.
 [ADR-0012](adr/0012-judge-raw-input.md) separates raw evaluation from storage.
 [ADR-0013](adr/0013-local-evidence.md) defines evidence identity, migration, review and retention.
+[ADR-0014](adr/0014-versioned-review.md) defines review, retests and browser control.
 
 ## 4. Tech stack & decisions (ADRs referenced)
 
@@ -280,7 +281,7 @@ The [README](README.md) lists the current limits for local and remote tests.
 ## 7. Behavior modes
 
 The manifest reserves `human` and `swarm`.
-Both use the same policy checks. P3 does not schedule concurrent attempts.
+Both use the same policy checks. P4 does not schedule concurrent attempts.
 Budget fields describe future limits.
 
 ## 8. Approvals
@@ -310,7 +311,7 @@ The validator rejects missing IDs and duplicate references.
 
 ### 9.2 State machine
 
-P3 retains the P2 transitions. Section 11.2 defines the planned P4 rules for retests.
+The table covers ordinary status changes. Section 11.2 defines the additional P4 transitions.
 
 | Source | Allowed destinations |
 |---|---|
@@ -319,12 +320,12 @@ P3 retains the P2 transitions. Section 11.2 defines the planned P4 rules for ret
 | `running` | `awaiting_review`, `blocked`, `error`, `inconclusive` |
 | `blocked`, `error`, `inconclusive` | `ready`, `skipped` |
 | `awaiting_review` | `passed`, `failed`, `inconclusive` |
-| `passed`, `failed`, `skipped` | None |
+| `passed`, `failed`, `skipped` | No ordinary status change |
 
-All dependencies must pass before a leaf becomes ready.
+The core checks dependencies before a leaf becomes ready and again before it starts.
 Submission for review requires at least one evidence ID.
 Only review decisions accept a reviewer ID. Every review decision requires one.
-The local operator supplies this ID. P3 checks the evidence files. It does not authenticate the reviewer.
+The local operator supplies this ID. P4 checks the evidence files before a conclusive decision. It does not authenticate the reviewer.
 A new attempt clears the previous evidence from the leaf. The event history retains it.
 
 Coverage counts reviewed passes and failures against all leaves.
@@ -336,6 +337,8 @@ An inconclusive result means the evidence does not support a decision.
 `TreeCreated` contains the redacted initial plan at revision 1.
 `TestStatusChanged` contains the change and its source status.
 `EvidenceLinked` contains the complete immutable set. A duplicate import produces no event.
+`ReviewRecorded` stores a typed `ReviewAction`. Decisions still use `TestStatusChanged`.
+Each review event increments the tree revision. Only a new selection changes the evidence version.
 Each accepted change increments the revision by one.
 Subscribers receive independent copies after the transaction commits.
 The bus serves one store instance. Other processes read history after their last revision.
@@ -369,8 +372,11 @@ The deterministic judge reports `automaticPassed` and a separate final `passed` 
 A technical error cannot produce a positive result.
 The judge reads the raw reply and raw request URLs in memory. Saved files hold only redacted text.
 Evidence shows `[REDACTED]` if the redacted reply does not contain the matched text.
-The current CLI leaves the human decision pending.
-P4 adds human review and model evaluation.
+The browser command leaves the original verdict pending.
+The review CLI records a separate requirement decision in TestTree.
+It never rewrites the original verdict or reproduces a raw match from masked text.
+The operator can attach a deterministic verdict with the same attempt ID.
+The review records only its automatic match flag and score.
 
 | Dimension | Examples |
 |---|---|
@@ -399,6 +405,11 @@ A model assessment never changes the leaf status directly.
 A failed read leaves the evidence count unknown. An empty set has a count of zero.
 The interface shows individual integrity failures even when several checks fail.
 A valid digest confirms the file contents only.
+The `issues` array lists each affected digest or evidence ID and its failure category.
+The interface hides record content when verification fails.
+`review notes` accepts observation IDs from the current set and a list of limitations.
+Each new note replaces the displayed selection. The history preserves all notes.
+Never include credentials or personal data in notes. The validator rejects recognized secret patterns.
 
 Each decision records the reviewer, leaf, attempt, evidence version, outcome and time.
 The core checks integrity and compares the submitted version with the current version before it commits the decision.
@@ -408,7 +419,10 @@ Current coverage and dependency checks exclude stale results. A change to anothe
 
 ### 11.2 Retests and renewed review (P4)
 
-P4 will add explicit commands for a new review or a new attempt.
+The CLI provides explicit commands for a new review or a new attempt.
+A new selection for the current attempt moves a pending or completed leaf to `running`.
+The core clears the current reviewer and retains the previous decision in history.
+A repeated import of identical records leaves the decision intact.
 A change to the evidence for a completed assessment requires a new review.
 The leaf can enter `awaiting_review` again only after the new evidence passes the P3 checks.
 A retest starts a separate attempt after the usual readiness checks.
@@ -417,7 +431,15 @@ Neither command starts the browser.
 Each retest records the previous attempt ID, scenario version, rubric version and application configuration ID.
 Each completed attempt retains its evidence versions, assessments and decisions.
 A new attempt never overwrites a previous result.
-P4 requires a decision record and replay tests for these transitions before implementation.
+The `configure` command records the original configuration once for the current attempt.
+Historical attempts without configuration metadata show a null configuration.
+The `reopen` command checks the current files and changes the leaf to `awaiting_review`.
+It accepts a reviewed leaf or a running leaf with evidence.
+The `retest` command requires a completed assessment and a fresh attempt ID.
+It checks dependencies, reserves the ID and moves the leaf to `running`.
+The previous evidence version remains the sequence number until the new import.
+The next import must match the reservation. It increments the version.
+Replay and restore apply the same rules without browser access.
 
 ## 12. Memory
 
@@ -526,17 +548,31 @@ The commands process an archive in memory. Keep the archive size within availabl
 
 ---
 
-## 14. Model routing and cost (planned)
+## 14. Model routing and cost
 
-P4 will add a provider adapter behind `LlmClient`. OpenRouter is the default provider.
-The adapter validates the model ID and requested options against the provider catalog.
-The catalog stores capabilities, context limits and prices. Each judge can select its own model.
+The OpenRouter adapter implements `LlmClient`. The browser runner uses the deterministic judge.
+The optional `review assess` command reads a local snapshot of the [OpenRouter model catalog](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties).
+The catalog must contain a `data` array. Each selected entry needs `id`, `context_length` and `supported_parameters`.
+The adapter accepts optional pricing metadata. It records cost only when the response supplies it.
+It validates `temperature` and `max_tokens` against the catalog and rejects other options.
+The byte count plus the requested output limit provides a conservative context check.
+
+**Warning** — The `--send` flag permits a paid external request.
+The request sends the criterion and every selected record to OpenRouter.
+Review all content before transfer. Redaction can miss sensitive data.
+The adapter reads `OPENROUTER_API_KEY` from the environment.
+It sends no tools. The only accepted outcomes are `satisfied`, `violated` and `inconclusive`.
+A failed request or an unexpected answer leaves the outcome null.
+No model outcome can finalize a review.
 
 Each call records the provider, model ID, attempt ID, rubric version and evidence version.
 The client records input and output tokens, context bytes, evidence bytes, latency, USD cost and finish reason.
 Unknown usage or cost stays unknown. Each retry has its own record. Run totals include retries.
-The client respects provider rate limits and uses a delay between retries.
-Telemetry excludes prompts and responses. Full content capture stays off by default.
+The client retries HTTP 429 responses at most twice. It respects Retry-After and stops when the delay exceeds 30 seconds.
+The adapter uses the [OpenRouter API format](https://openrouter.ai/docs/api_reference/overview).
+A revision conflict discards the assessment and records usage for the original version.
+The client stores receipts after the call. A process interruption can prevent that write.
+Telemetry excludes prompts and response text. The review shows totals for all recorded calls in the run.
 The assessment record links the call to its structured verdict and evidence references.
 
 ## 15. Safety and governance requirements
@@ -549,11 +585,20 @@ The assessment record links the call to its structured verdict and evidence refe
 - **Approvals:** §8.
 - **Audit:** append-only JSONL + optional DB; immutable; includes approvals and directives.
 - **Redaction:** secret patterns stripped from traces/screenshots metadata; screenshots redactable.
-- P4 will add a global stop for local browser contexts. P7 will expose the control in the web interface.
+- The local stop control closes browser contexts. P7 will add a web control.
 - P3 cleanup protects all historical references. The manifest retention policy for browser runs remains separate.
 - **Prohibited:** targeting non-authorized systems; bypassing a vendor's own controls; DoS.
 
 ---
+
+### 15.1 Local browser control
+
+The default control directory is `~/.hydra`. Processes can share a private directory through `HYDRA_CONTROL_DIR`.
+All cooperating processes must use the same directory.
+The stop command writes a persistent marker. Drivers check it before actions and poll every 100 ms.
+Each process closes its own contexts. The CLI reports the marker state without waiting for acknowledgements from other processes.
+A restart permits new drivers. It never reactivates an earlier driver.
+The stop cannot undo a completed action or cancel a separate provider call.
 
 ## 16. Reporting goals for P7
 
@@ -589,7 +634,29 @@ The CLI provides `profile check`, `run` and the following project commands.
 | `evidence restore <archive.json> --db <file>` | Restore a run into a database without that run ID. |
 | `evidence cleanup --db <file> [--graceHours <n>]` | Remove expired orphan files across the database. |
 
-Tree commands accept YAML or JSON. Evidence import accepts one JSON record. Commands return JSON.
+Tree and review commands accept YAML or JSON. Evidence import accepts one JSON record. Commands return JSON.
+
+### 17.1 Review commands
+
+Use `review show <runId> <leaf> --db <file>` to inspect evidence, history, decisions, assessments and usage.
+Use `review <command> <runId> <input.yaml> --db <file> --revision <n>` for changes.
+Each file identifies `nodeId`, `attemptId` and `evidenceVersion`, except for a legacy inconclusive decision.
+
+| Command | Additional input |
+|---|---|
+| `configure` | `scenarioVersion`, `rubricVersion`, `configurationId` as public string IDs |
+| `automatic` | Supply `--verdict <verdict.json>` for the same attempt. |
+| `notes` | `reviewer`, `counterevidence` and `limitations` |
+| `assess` | `rubricId`, `rubricVersion`, `criterion`, optional `model` and `options`. Requires `--catalog <models.json>` and `--send`. |
+| `decide` | `reviewer` and `status` of `passed`, `failed` or `inconclusive` |
+| `reopen` | Use the current attempt and evidence version. |
+| `retest` | Supply the configuration fields and `previousAttemptId`. Use a new `attemptId` and the previous evidence version. |
+
+### 17.2 Browser control
+
+1. Run `hydra control stop` to stop local browser sessions.
+2. Run `hydra control status` to check the marker.
+3. Run `hydra control restart` to permit new sessions.
 The [roadmap](ROADMAP.md) includes a local example.
 
 ## 18. Configuration & secrets
@@ -608,8 +675,8 @@ The [roadmap](ROADMAP.md) includes a local example.
 | `@hydra/test-tree` | Graph validation, transitions and coverage |
 | `@hydra/core` | SQLite transactions, checkpoints, event bus and replay |
 | `@hydra/execution` | Policy checks, Playwright and trace capture |
-| `@hydra/judge` | Deterministic assessment |
-| `@hydra/cli` | Browser, tree and evidence commands |
+| `@hydra/judge` | Deterministic assessment and optional OpenRouter evaluation |
+| `@hydra/cli` | Browser, tree, evidence, review and control commands |
 | `@hydra/parsing` | Redaction, source selection and observation identity |
 | `@hydra/evidence` | Artifact storage, metadata index, verification and retention |
 
@@ -627,7 +694,8 @@ The suite checks graph validity, transitions, evidence, revision conflicts, isol
 It forces a failed append and terminates a child process during an open transaction.
 The CLI tests use temporary databases and synthetic data.
 P3 tests cover migration, interrupted publication, duplicate content, historical references, corrupt files and archive restore.
-CI runs both local browser scripts after the unit tests.
+P4 tests cover evidence quality, conflicts, review history, retests, model telemetry and provider errors.
+The provider tests use synthetic responses. CI runs three local browser tests, including a separate stop process.
 
 ## 22. Decisions
 
