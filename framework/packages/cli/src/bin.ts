@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-const HELP = `hydra — swarm adversarial testing framework (P2)
+const HELP = `hydra — swarm adversarial testing framework (P3)
 
 Usage:
+  hydra evidence import <runId> <leaf> <trace.jsonl> --revision <n> --db <file> [--pointer <path>]
+  hydra evidence list|verify <runId> --db <file>
+  hydra evidence read <runId> <evidenceId> --db <file>
+  hydra evidence export <runId> <archive.json> --db <file>
+  hydra evidence restore <archive.json> --db <file>
+  hydra evidence cleanup --db <file> [--graceHours <hours>]
   hydra tree init <plan.yaml> --db <file>
   hydra tree show|resume <runId> --db <file>
   hydra tree update <runId> <change.yaml> --revision <n> --db <file>
@@ -21,6 +27,11 @@ Notes:
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, sub] = argv;
+  if (cmd === "evidence") {
+    const { evidenceCommand } = await import("./evidence.js");
+    console.log(JSON.stringify(evidenceCommand(argv.slice(1)), null, 2));
+    return 0;
+  }
   if (cmd === "tree") {
     const { treeCommand } = await import("./tree.js");
     console.log(JSON.stringify(treeCommand(argv.slice(1)), null, 2));

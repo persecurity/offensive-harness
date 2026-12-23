@@ -1,7 +1,7 @@
 # framework/ — Swarm Adversarial Testing Framework (working name: HYDRA)
 
 The design lives in [`SPEC.md`](./SPEC.md). The plan lives in [`ROADMAP.md`](./ROADMAP.md).
-P2 adds the local TestTree, a SQLite checkpoint and a typed event bus.
+P3 adds versioned local evidence to TestTree. See the [evidence example](ROADMAP.md#evidence-example).
 The [local example](ROADMAP.md#local-example) shows the project commands.
 Use Node.js 24 or later.
 
@@ -9,11 +9,13 @@ Use Node.js 24 or later.
 
 - `@hydra/contracts` — zod schemas and JSON Schema for every interface.
 - `@hydra/test-tree` — requirement hierarchy, dependencies and status transitions.
+- `@hydra/parsing` — redacted observations and source references.
+- `@hydra/evidence` — local files, integrity checks and retention.
 - `@hydra/core` — checkpoint storage, recovery and local events.
 - `@hydra/execution` — Playwright driver, selector resolver, pacing, trace capture, redaction,
   approval gate, and browser adapters.
 - `@hydra/judge` — deterministic Trace scoring. LLM and human judges arrive in P4.
-- `@hydra/cli` — the `hydra` commands for trees, profiles and attempts.
+- `@hydra/cli` — the `hydra` commands for trees, evidence, profiles and attempts.
 
 ## Quickstart (P1.5 demo)
 

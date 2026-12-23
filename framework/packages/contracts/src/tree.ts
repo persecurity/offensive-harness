@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { BusEvent } from "./events.js";
-import { RunId } from "./manifest.js";
-import { redact } from "./redaction.js";
+import { EvidenceSet, PublicId as Key } from "./evidence.js";
 
-const Key = RunId.refine((s) => redact(s) === s, "Use a public identifier");
 const Revision = z.number().int().positive().safe();
 export const TestStatus = z.enum([
   "planned",
@@ -37,6 +35,8 @@ export const TestChange = z
     status: TestStatus,
     evidence: z.array(Key).default([]),
     reviewer: Key.optional(),
+    attemptId: Key.optional(),
+    evidenceVersion: Revision.optional(),
   })
   .strict();
 export type TestChange = z.infer<typeof TestChange>;
@@ -49,6 +49,8 @@ export const TestTree = TestPlan.extend({
         status: TestStatus.optional(),
         evidence: z.array(Key),
         reviewer: Key.optional(),
+        attemptId: Key.optional(),
+        evidenceVersion: Revision.optional(),
       }),
     )
     .min(1),
@@ -57,6 +59,7 @@ export type TestTree = z.infer<typeof TestTree>;
 
 const Envelope = BusEvent.extend({ runId: Key, revision: Revision });
 export const TreeEvent = z.discriminatedUnion("type", [
+  Envelope.extend({ type: z.literal("EvidenceLinked"), data: EvidenceSet }),
   Envelope.extend({ type: z.literal("TreeCreated"), data: TestPlan }),
   Envelope.extend({
     type: z.literal("TestStatusChanged"),

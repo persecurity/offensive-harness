@@ -1,6 +1,6 @@
 # HYDRA roadmap
 
-P2 adds a local requirement tree. P3 will connect observations to evidence.
+P3 connects observations to versioned evidence. P4 will add review and retests.
 The [specification](SPEC.md) defines module boundaries and the state machine.
 
 ## Phases
@@ -11,8 +11,8 @@ The [specification](SPEC.md) defines module boundaries and the state machine.
 | P1 | Implemented | Browser driver, profile, trace and deterministic judge | A local attempt produces a trace and a verdict. |
 | P1.5 | Implemented | Policy checks, durable audit and review gate | A denial leaves an audit record. |
 | P2 | Implemented | TestTree, state machine, SQLite, checkpoints and event bus | Recovery verifies the committed tree after a process interruption. |
-| P3 | Next | Parsing and a local evidence store | Each observation resolves to a verified source record after restore. |
-| P4 | Planned | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
+| P3 | Implemented | Parsing and a local evidence store | Each observation resolves to a verified source record after restore. |
+| P4 | Next | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
 | P5 | Planned | TypeSense and Neo4j | Both indexes support reconstruction from source records. |
 | P6 | Planned | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
 | P7 | Planned | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
@@ -40,7 +40,7 @@ P0 and P1 in the priority column mean essential and secondary work within each p
 
 | ID | Priority | Component | Acceptance check |
 |---|---|---|---|
-| T3.1 | P0 | `Observation`, `Evidence` and `SourceRef` | Schema export includes all three contracts. Validation rejects incomplete references. |
+| T3.1 | P0 | `Observation`, `Evidence`, `EvidenceSet` and `SourceRef` | Schema export includes all four contracts. Validation rejects incomplete references. |
 | T3.2 | P0 | Trace parser | Each observation identifies one source record, even when two records contain identical text. |
 | T3.3 | P0 | Local evidence store | Evidence remains readable after removal of the temporary attempt directory. |
 | T3.4 | P0 | Integrity and deduplication | A second import reuses identical bytes. Verification detects changed or truncated files. |
@@ -49,6 +49,10 @@ P0 and P1 in the priority column mean essential and secondary work within each p
 | T3.7 | P0 | Review submission | Missing, corrupt or unrelated evidence blocks submission. The tree revision stays unchanged. |
 | T3.8 | P1 | Local export and restore | A round trip preserves IDs, versions and source links. The export excludes unredacted data. |
 | T3.9 | P1 | Retention | Cleanup preserves historical references, active imports and files within the grace period. |
+
+[ADR-0013](adr/0013-local-evidence.md) defines the schema 2 migration and the attempt binding.
+Regression tests preserve P2 history and reject missing links before review.
+The store accepts JSON evidence only. Media verification remains future work.
 
 ## P4 deliverables
 
@@ -63,6 +67,18 @@ The [review design](SPEC.md#111-evidence-quality-and-review-p4) separates eviden
 | T4.5 | P1 | Model evaluation records | Each assessment identifies the model, rubric, attempt and evidence version. Only a human can finalize the decision. |
 | T4.6 | P1 | Counterevidence | Reviewers can inspect conflicting observations and record limitations before a decision. |
 | T4.7 | P1 | Provider configuration | The adapter validates the model and rejects unsupported options before a request. |
+| T4.8 | P0 | Global stop | A stop closes all local contexts and prevents further actions until an explicit restart. |
+
+## P5 through P7
+
+| ID | Deliverable | Acceptance check |
+|---|---|---|
+| T5.1 | TypeSense index | A rebuild preserves observation IDs and source pointers. |
+| T5.2 | Neo4j relationships | Each review links to the correct attempt and version after a rebuild. |
+| T6.1 | Requirement proposals | An operator can inspect dependencies before import. |
+| T6.2 | Synthetic local cases | Schema validation rejects incomplete proposals. A proposal never starts a browser. |
+| T7.1 | Local monitor and stop control | The interface reports the state of each context after a stop. |
+| T7.2 | Versioned reports | A changed version marks affected reports as stale. |
 
 P5 search and P7 reports will use the same source records.
 P7 will compare each report’s evidence versions with the current versions before display or export.
@@ -70,7 +86,7 @@ Remote archives remain optional future work.
 
 ## Local example
 
-This example covers P2.
+This example starts with the P2 tree and continues with P3 evidence.
 
 Use Node.js 24 and pnpm. Run the commands from the framework directory.
 Use a dedicated database. The example uses a new run ID in that database.
@@ -85,6 +101,31 @@ Use a dedicated database. The example uses a new run ID in that database.
 
 The last command returns revision 2. The masking test is ready.
 The report test waits for the masking test to pass.
+
+### Evidence example
+
+Use synthetic data only. The archive contains the complete redacted trace, even if you select one observation.
+Use a new archive path and a separate restore database.
+
+1. Start the leaf with `node packages/cli/dist/bin.js tree update qa-demo examples/test-start.yaml --revision 2 --db qa.sqlite`.
+2. Import evidence with `node packages/cli/dist/bin.js evidence import qa-demo masking examples/test-trace.jsonl --revision 3 --db qa.sqlite`.
+3. Inspect the IDs with `node packages/cli/dist/bin.js evidence list qa-demo --db qa.sqlite`.
+4. Verify all versions with `node packages/cli/dist/bin.js evidence verify qa-demo --db qa.sqlite`.
+5. Export the run with `node packages/cli/dist/bin.js evidence export qa-demo qa-archive.json --db qa.sqlite`.
+6. Restore the run with `node packages/cli/dist/bin.js evidence restore qa-archive.json --db restored.sqlite`.
+7. Verify the restored files with `node packages/cli/dist/bin.js evidence verify qa-demo --db restored.sqlite`.
+
+The restored tree has revision 4. The masking leaf has evidence version 1.
+
+### Review submission
+
+The sample only applies to the unchanged example trace and plan.
+The command checks the ID and the version before it submits the evidence.
+It leaves the decision to a reviewer.
+
+1. Run `node packages/cli/dist/bin.js tree update qa-demo examples/test-submit.yaml --revision 4 --db restored.sqlite`.
+2. Run `node packages/cli/dist/bin.js tree resume qa-demo --db restored.sqlite`.
+3. Check that the masking leaf has status `awaiting_review` at revision 5.
 
 ## Acceptance checks
 

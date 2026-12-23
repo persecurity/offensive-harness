@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@hydra/contracts": "workspace:*",
-    "@hydra/test-tree": "workspace:*"
+    "@hydra/test-tree": "workspace:*",
+    "@hydra/evidence": "workspace:*"
   }
 }

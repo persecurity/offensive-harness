@@ -72,9 +72,21 @@ importers:
       '@hydra/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@hydra/evidence':
+        specifier: workspace:*
+        version: link:../evidence
       '@hydra/test-tree':
         specifier: workspace:*
         version: link:../test-tree
+
+  packages/evidence:
+    dependencies:
+      '@hydra/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@hydra/parsing':
+        specifier: workspace:*
+        version: link:../parsing
 
   packages/execution:
     dependencies:
@@ -99,6 +111,12 @@ importers:
       zod:
         specifier: ^3.24.1
         version: 3.25.76
+
+  packages/parsing:
+    dependencies:
+      '@hydra/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/test-tree:
     dependencies:

@@ -4,6 +4,7 @@ import { Id, Timestamp } from "./common.js";
 export const BusEventType = z.enum([
   "RunStarted",
   "TreeCreated",
+  "EvidenceLinked",
   "TestStatusChanged",
   "TaskAssigned",
   "PayloadProposed",

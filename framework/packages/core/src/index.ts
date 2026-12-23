@@ -1,7 +1,10 @@
+import { realpathSync } from "node:fs";
+import { Files, migrate, indexEvent, sets, verify, parseEvidence } from "@hydra/evidence";
+import { checkReview, pack, unpack, replay, sameSelection } from "./archive.js";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { TestChange, TestTree, TreeEvent } from "@hydra/contracts";
-import { createTree, changeStatus, coverage } from "@hydra/test-tree";
+import { createTree, changeStatus, coverage, linkEvidence } from "@hydra/test-tree";
 export { coverage };
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
@@ -44,14 +47,16 @@ export class TreeStore {
   private readonly db: import("node:sqlite").DatabaseSync;
   readonly bus = new TreeBus();
 
+  private readonly files: Files;
   constructor(path: string, options: { readOnly?: boolean } = {}) {
     this.db = new DatabaseSync(path, { readOnly: options.readOnly ?? false });
     try {
       this.db.exec("PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;");
       const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version !== 0 && version !== 1) throw Error("Unsupported tree database version");
+      if (version !== 0 && version !== 1 && version !== 2)
+        throw Error("Unsupported tree database version");
       const app = this.db.prepare("PRAGMA application_id").get()?.application_id;
-      if (version === 1 && app !== APPLICATION_ID) throw Error("Not a HYDRA database");
+      if (version !== 0 && app !== APPLICATION_ID) throw Error("Not a HYDRA database");
       if (version === 0) {
         if (
           options.readOnly ||
@@ -73,6 +78,8 @@ export class TreeStore {
        COMMIT;
      `);
       }
+      if (!options.readOnly && version !== 2) migrate(this.db);
+      this.files = new Files(path === ":memory:" ? "" : realpathSync(path) + ".evidence");
     } catch (err) {
       this.db.close();
       throw err;
@@ -101,33 +108,17 @@ export class TreeStore {
       .map((row) => TreeEvent.parse(JSON.parse(String(row.event))));
   }
 
+  private checkedHistory(runId: string) {
+    const events = this.history(runId);
+    const checkpoint = this.load(runId);
+    const restored = replay(runId, events);
+    if (!isDeepStrictEqual(JSON.parse(JSON.stringify(restored)), checkpoint))
+      throw Error("Checkpoint differs from history");
+    return { checkpoint, events };
+  }
+
   resume(runId: string) {
-    this.db.exec("BEGIN");
-    try {
-      const checkpoint = this.load(runId);
-      const [initial, ...changes] = this.history(runId);
-      if (initial?.type !== "TreeCreated" || initial.revision !== 1 || initial.runId !== runId)
-        throw Error("Missing initial event");
-      let replay = createTree(initial.data);
-      for (const event of changes) {
-        if (
-          event.type !== "TestStatusChanged" ||
-          event.runId !== runId ||
-          event.revision !== replay.revision + 1
-        )
-          throw Error("Invalid event sequence");
-        const { from, ...change } = event.data;
-        if (replay.nodes.find((n) => n.id === change.nodeId)?.status !== from)
-          throw Error("Invalid event source");
-        replay = changeStatus(replay, change);
-      }
-      if (!isDeepStrictEqual(JSON.parse(JSON.stringify(replay)), checkpoint))
-        throw Error("Checkpoint differs from history");
-      this.db.exec("COMMIT");
-      return checkpoint;
-    } finally {
-      if (this.db.isTransaction) this.db.exec("ROLLBACK");
-    }
+    return this.transaction(() => this.checkedHistory(runId).checkpoint, false);
   }
 
   create(plan: unknown) {
@@ -150,7 +141,29 @@ export class TreeStore {
     return this.commit(next, { type: "TestStatusChanged", data: { ...change, from } });
   }
 
-  private commit(tree: TestTree, detail: Pick<TreeEvent, "type" | "data">) {
+  private transaction<T>(fn: () => T, write = true): T {
+    this.db.exec(write ? "BEGIN IMMEDIATE" : "BEGIN");
+    try {
+      const result = fn();
+      this.db.exec("COMMIT");
+      return result;
+    } finally {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+    }
+  }
+
+  private append(event: TreeEvent) {
+    this.db
+      .prepare("INSERT INTO tree_events VALUES(?,?,?)")
+      .run(event.runId, event.revision, JSON.stringify(event));
+    indexEvent(this.db, event);
+  }
+
+  private commit(
+    tree: TestTree,
+    detail: Pick<TreeEvent, "type" | "data">,
+    files?: Map<string, Buffer>,
+  ) {
     const { runId, revision } = tree;
     const event = TreeEvent.parse({
       ...detail,
@@ -160,25 +173,128 @@ export class TreeStore {
       ts: new Date().toISOString(),
     });
     const snapshot = JSON.stringify(tree);
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    this.transaction(() => {
       if (revision === 1) {
         this.db.prepare("INSERT INTO tree_state VALUES(?,?,?)").run(runId, revision, snapshot);
       } else {
-        const result = this.db
-          .prepare("UPDATE tree_state SET snapshot=?,revision=? WHERE run=? AND revision=?")
-          .run(snapshot, revision, runId, revision - 1);
-        if (result.changes !== 1) throw Error("Stale revision");
+        const current = this.load(runId);
+        if (current.revision !== revision - 1) throw Error("Stale revision");
+        if (event.type === "TestStatusChanged") {
+          const node = checkReview(current, event.data);
+          if (node) {
+            const set = sets(this.db, runId)
+              .filter((s) => s.nodeId === node.id)
+              .at(-1);
+            if (
+              !set ||
+              set.attemptId !== node.attemptId ||
+              set.evidenceVersion !== node.evidenceVersion ||
+              !isDeepStrictEqual(
+                set.records.map((r) => r.evidence.id).sort(),
+                [...node.evidence].sort(),
+              )
+            )
+              throw Error("Unrelated evidence");
+            verify(set, (hash) => this.files.read(hash));
+          }
+        }
+        if (files && event.type === "EvidenceLinked") {
+          this.files.publish(files);
+          verify(event.data, (hash) => this.files.read(hash));
+        }
+        this.db
+          .prepare("UPDATE tree_state SET snapshot=?,revision=? WHERE run=?")
+          .run(snapshot, revision, runId);
       }
-      this.db
-        .prepare("INSERT INTO tree_events VALUES(?,?,?)")
-        .run(runId, revision, JSON.stringify(event));
-      this.db.exec("COMMIT");
-    } catch (err) {
-      if (this.db.isTransaction) this.db.exec("ROLLBACK");
-      throw err;
-    }
+      this.append(event);
+    });
     this.bus.publish(event);
     return tree;
+  }
+
+  importEvidence(
+    runId: string,
+    nodeId: string,
+    revision: number,
+    input: unknown,
+    pointers?: string[],
+  ) {
+    const tree = this.load(runId);
+    if (tree.revision !== revision) throw Error("Stale revision");
+    const node = tree.nodes.find((n) => n.id === nodeId);
+    const { set, files } = parseEvidence(input, nodeId, (node?.evidenceVersion ?? 0) + 1, pointers);
+    if (set.runId !== runId) throw Error("Unrelated run");
+    const previous = sets(this.db, runId)
+      .filter((s) => s.nodeId === nodeId)
+      .at(-1);
+    if (previous && sameSelection(previous, set)) {
+      if (node?.attemptId !== set.attemptId) throw Error("Attempt has ended");
+      verify(previous, (hash) => this.files.read(hash));
+      return tree;
+    }
+    const next = linkEvidence(tree, set);
+    return this.commit(next, { type: "EvidenceLinked", data: set }, files);
+  }
+
+  evidence(runId: string) {
+    this.load(runId);
+    return sets(this.db, runId);
+  }
+
+  readEvidence(runId: string, id: string) {
+    for (const set of this.evidence(runId)) {
+      const record = set.records.find((r) => r.evidence.id === id);
+      if (!record) continue;
+      const verified = verify(set, (hash) => this.files.read(hash));
+      return {
+        ...record,
+        content: JSON.parse(verified.get(record.evidence.digest)!.toString("utf8")),
+      };
+    }
+    throw Error("Unknown evidence ID");
+  }
+
+  verifyEvidence(runId: string) {
+    return this.transaction(() => {
+      this.checkedHistory(runId);
+      const all = sets(this.db, runId);
+      for (const set of all) verify(set, (hash) => this.files.read(hash));
+      return { runId, verifiedVersions: all.length };
+    }, false);
+  }
+
+  exportEvidence(runId: string) {
+    return this.transaction(() => {
+      const { events } = this.checkedHistory(runId);
+      sets(this.db, runId);
+      return pack(runId, events, (hash) => this.files.read(hash));
+    }, false);
+  }
+
+  restoreEvidence(archive: unknown) {
+    const { tree, events, files } = unpack(archive);
+    this.transaction(() => {
+      this.db
+        .prepare("INSERT INTO tree_state VALUES(?,?,?)")
+        .run(tree.runId, tree.revision, JSON.stringify(tree));
+      this.files.publish(files);
+      for (const event of events) this.append(event);
+    });
+    return tree;
+  }
+
+  cleanupEvidence(graceMs = 86400000) {
+    return this.transaction(() => {
+      for (const row of this.db.prepare("SELECT run FROM tree_state").all()) {
+        this.checkedHistory(String(row.run));
+      }
+      const keep = new Set<string>();
+      for (const set of sets(this.db)) {
+        verify(set, (hash) => this.files.read(hash));
+        keep.add(set.traceDigest);
+        for (const record of set.records) keep.add(record.evidence.digest);
+      }
+      return this.files.cleanup(keep, graceMs);
+    });
   }
 }

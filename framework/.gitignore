@@ -13,3 +13,4 @@ test-results/
 
 *.sqlite
 *.sqlite-*
+*.evidence/

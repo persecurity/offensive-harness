@@ -1,8 +1,8 @@
 # HYDRA — Technical specification
 
-Version 0.2 · Single machine · MIT · P2
+Version 0.3 · Single machine · MIT · P3
 
-P2 is the current implementation. Sections marked P3 or later describe planned work.
+P3 is the current implementation. Sections marked P4 or later describe planned work.
 
 ## 1. Overview
 
@@ -15,8 +15,8 @@ The browser runner records individual attempts separately.
 
 Use HYDRA only for systems you own or have written permission to test.
 The operator controls scope, actions and approvals.
-P2 supports local project records and one browser attempt per run command.
-Distributed execution, automatic scheduling and remote workers remain outside P2.
+P3 supports local project records and one browser attempt per run command.
+Distributed execution, automatic scheduling and remote workers remain outside P3.
 
 ### 1.2 Design principles
 
@@ -54,7 +54,7 @@ Distributed execution, automatic scheduling and remote workers remain outside P2
 | Parsing | Extract observations and link evidence to trace records | P3 |
 | Execution | Run an authorized browser attempt and record its trace | P1 |
 | Evaluation | Score checks and keep the human decision separate | P1 and P4 |
-| Memory | Store operational state in SQLite and index reviewed records for search | P2 and P5 |
+| Memory | Store operational state in SQLite and index reviewed records for search | P2, P3 and P5 |
 | Governance | Enforce scope, action policy, approvals and audit rules | P1.5 onward |
 
 The core and TestTree packages provide shared infrastructure for the seven modules.
@@ -72,11 +72,11 @@ flowchart LR
   Core --> Events
   CLI --> Governance --> Execution --> Trace
   Trace --> Evaluation
-  Trace -. P3 .-> Parsing -. Observations .-> EvidenceStore
+  Trace --> Parsing --> EvidenceStore
   EvidenceStore -. References .-> Evaluation
-  EvidenceStore -. Metadata .-> SQLite
-  EvidenceStore -. Content .-> Artifacts
-  Core -. Validation .-> EvidenceStore
+  EvidenceStore --> SQLite
+  EvidenceStore --> Artifacts
+  Core --> EvidenceStore
   Evaluation -. P4 .-> Review
   Review -. Decision .-> Operator
   SQLite -. P5 .-> Search
@@ -85,14 +85,14 @@ flowchart LR
 ```
 
 The solid arrows show current interfaces. The dotted arrows show planned interfaces.
-P2 stores evidence identifiers. It does not import raw traces or run a model.
-A tree and a browser attempt can share a run ID.
-The operator records the link explicitly through an evidence identifier.
+The operator imports one saved trace into a running leaf.
+The trace and tree must share a run ID. Import never starts a browser or a model.
 
 ### 3.3 Decision records
 
 [ADR-0011](adr/0011-test-tree.md) defines the operational store and event boundary.
-It updates the runtime and memory decisions in ADR-0003 and ADR-0005.
+[ADR-0012](adr/0012-judge-raw-input.md) separates raw evaluation from storage.
+[ADR-0013](adr/0013-local-evidence.md) defines evidence identity, migration, review and retention.
 
 ## 4. Tech stack & decisions (ADRs referenced)
 
@@ -280,7 +280,7 @@ The [README](README.md) lists the current limits for local and remote tests.
 ## 7. Behavior modes
 
 The manifest reserves `human` and `swarm`.
-Both use the same policy checks. P2 does not schedule concurrent attempts.
+Both use the same policy checks. P3 does not schedule concurrent attempts.
 Budget fields describe future limits.
 
 ## 8. Approvals
@@ -310,7 +310,7 @@ The validator rejects missing IDs and duplicate references.
 
 ### 9.2 State machine
 
-The table describes P2. Section 11.2 defines the planned P4 rules for retests.
+P3 retains the P2 transitions. Section 11.2 defines the planned P4 rules for retests.
 
 | Source | Allowed destinations |
 |---|---|
@@ -324,7 +324,7 @@ The table describes P2. Section 11.2 defines the planned P4 rules for retests.
 All dependencies must pass before a leaf becomes ready.
 Submission for review requires at least one evidence ID.
 Only review decisions accept a reviewer ID. Every review decision requires one.
-The local operator supplies this ID. P2 does not authenticate the reviewer or verify the referenced file.
+The local operator supplies this ID. P3 checks the evidence files. It does not authenticate the reviewer.
 A new attempt clears the previous evidence from the leaf. The event history retains it.
 
 Coverage counts reviewed passes and failures against all leaves.
@@ -335,6 +335,7 @@ An inconclusive result means the evidence does not support a decision.
 
 `TreeCreated` contains the redacted initial plan at revision 1.
 `TestStatusChanged` contains the change and its source status.
+`EvidenceLinked` contains the complete immutable set. A duplicate import produces no event.
 Each accepted change increments the revision by one.
 Subscribers receive independent copies after the transaction commits.
 The bus serves one store instance. Other processes read history after their last revision.
@@ -342,7 +343,11 @@ The audit log for browser actions remains separate.
 
 ## 10. Checkpoints and recovery
 
-The core uses a dedicated SQLite file with schema version 1.
+The core uses a dedicated SQLite file with schema version 2.
+The first writable connection migrates schema 1 in one transaction.
+It creates `evidence_index` and an attempt index. It leaves snapshots and events unchanged.
+A read-only connection can inspect a P2 tree before migration.
+Back up the closed database before migration. Keep the adjacent `.evidence` directory with a P3 database.
 `tree_state` holds the latest snapshot per run.
 `tree_events` holds one event per run and revision.
 The store writes both records in one transaction with full synchronization.
@@ -418,7 +423,7 @@ P4 requires a decision record and replay tests for these transitions before impl
 
 SQLite stores the current tree and its history.
 The file system holds traces, reports and screenshots.
-P3 will link observations to source records.
+P3 links observations to preserved JSON records.
 P5 will add TypeSense for document search and Neo4j for relationships.
 Both indexes must support reconstruction from the source records.
 The proposed graph links a requirement to a case, attempt, observation, evidence, verdict and reviewer.
@@ -426,18 +431,33 @@ The proposed graph links a requirement to a case, attempt, observation, evidence
 ### 12.1 Local evidence store (P3)
 
 The parser reads a redacted `Trace` without browser access.
-The following contracts will use Zod and the existing JSON Schema export.
+The following Zod contracts have JSON Schema exports.
 
 | Contract | Required data | Purpose |
 |---|---|---|
 | `SourceRef` | `runId`, `attemptId`, `traceDigest`, `pointer` | A JSON Pointer selects a record or field in the preserved trace. |
-| `Observation` | `id`, `kind`, `sourceRef` | One observation identifies one source location, such as `/network/2` or `/finalOutput`. |
+| `Observation` | `id`, `kind`, `sourceRef`, `redacted` | One observation identifies one source location, such as `/network/2` or `/finalOutput`. |
 | `Evidence` | `id`, `observationId`, `digest`, `byteLength`, `mediaType` | An immutable record identifies the supporting artifact and its origin. |
+| `EvidenceSet` | `runId`, `nodeId`, `attemptId`, `evidenceVersion`, `traceDigest`, `traceLength`, `records` | Each record pairs one observation with its evidence. |
+
+The first import binds a run and attempt to one leaf and one trace digest.
+A leaf can have multiple versions. Each version identifies a single attempt.
+The parser accepts `/finalOutput`, `/error` and zero-based record pointers for actions, snapshots, network, console and tool calls.
+It sorts distinct pointers before it builds the set.
 
 The store retains the redacted trace and each referenced artifact outside the temporary attempt directory.
 SQLite holds metadata, links and versions. Local files hold the bytes.
 Identical bytes can share a file across observations. Each observation retains its own source location.
-The current judge returns text excerpts. P3 will keep these excerpts for display and use evidence IDs for tree links.
+The store uses SHA-256 over UTF-8 JSON bytes. Each file name equals the lowercase digest.
+The trace digest covers the normalized trace after redaction.
+Each observation ID covers the source reference. The evidence ID covers the observation ID and artifact digest.
+
+P3 stores JSON only. The parser drops screenshot and video references.
+It masks tool arguments, tool results, snapshot HTML and selected action values.
+It applies the trace redaction rules to all strings.
+An observation with a redaction marker has `redacted: true`.
+The original match can remain unknown. A marker cannot confirm the exact text that the judge saw.
+The judge retains its display excerpts separately. Only evidence IDs link to the tree.
 
 ### 12.2 Import and recovery (P3)
 
@@ -470,7 +490,25 @@ It checks each source pointer, digest and byte length.
 Missing, unreadable, corrupt or unrelated records block submission without a tree change.
 The transaction checks the expected tree revision and evidence version.
 P2 history retains its original IDs. Legacy IDs require a verified link before a new review.
-P3 requires a schema migration and tests for P2 replay.
+A pending legacy leaf accepts a verified import. Its earlier event retains the legacy IDs.
+For submission, `TestChange` requires `attemptId`, `evidenceVersion` and all linked IDs in `evidence`.
+For a decision, supply the same attempt and version plus the reviewer ID. Omit the evidence array.
+The core verifies the files again before it commits the decision.
+The tree revision protects the whole run. The evidence version belongs to a single leaf.
+
+### 12.4 Local archive and retention
+
+Each database uses the directory `<database>.evidence/`.
+The SQLite writer lock serializes publication, restore and cleanup.
+The store flushes each temporary file and publishes it with an exclusive hard link.
+Use a local file system that supports hard links and directory synchronization.
+Cleanup uses a 24-hour grace period by default. It leaves unknown file names alone.
+
+The format 1 archive contains one run ID, its revision, the event history and Base64 files keyed by digest.
+Restore replays the history and reconstructs every reference from the preserved trace.
+It rejects altered content, extra files and existing run IDs.
+Restore only trusted archives. The archive has no author signature.
+The commands process an archive in memory. Keep the archive size within available memory.
 
 ## 13. Local artifact hosting (future extension)
 
@@ -504,12 +542,12 @@ The assessment record links the call to its structured verdict and evidence refe
   are refused and audited.
 - **Authorization record:** `runId`, operator identity, written-authorization reference, scope —
   stored with the run and shown in the report.
-- **Allowed actions:** allowlist in the manifest (`read, fill, click, upload, …`).
+- **Allowed actions:** allowlist in the manifest (`readText`, `type`, `click`, `upload`).
 - **Approvals:** §8.
 - **Audit:** append-only JSONL + optional DB; immutable; includes approvals and directives.
 - **Redaction:** secret patterns stripped from traces/screenshots metadata; screenshots redactable.
-- **Kill switch:** global stop that halts all operators and closes contexts.
-- **Retention:** `retentionDays`; purge command.
+- P4 will add a global stop for local browser contexts. P7 will expose the control in the web interface.
+- P3 cleanup protects all historical references. The manifest retention policy for browser runs remains separate.
 - **Prohibited:** targeting non-authorized systems; bypassing a vendor's own controls; DoS.
 
 ---
@@ -540,8 +578,15 @@ The CLI provides `profile check`, `run` and the following project commands.
 | `tree update <runId> <change.yaml> --revision <n> --db <file>` | Apply one change against revision n |
 | `tree history <runId> --after <n> --db <file>` | Read events after revision n. The default cursor is zero. |
 | `tree resume <runId> --db <file>` | Verify the checkpoint and return the tree and coverage |
+| `evidence import <runId> <leaf> <trace.jsonl> --revision <n> --db <file>` | Link one trace. Repeat `--pointer` to select records. The default selects all supported records. |
+| `evidence list <runId> --db <file>` | List all versioned sets. |
+| `evidence read <runId> <evidenceId> --db <file>` | Verify and read one record. |
+| `evidence verify <runId> --db <file>` | Check every version and source. |
+| `evidence export <runId> <archive.json> --db <file>` | Write a new archive. |
+| `evidence restore <archive.json> --db <file>` | Restore a run into a database without that run ID. |
+| `evidence cleanup --db <file> [--graceHours <n>]` | Remove expired orphan files across the database. |
 
-The commands accept YAML or JSON files and return JSON.
+Tree commands accept YAML or JSON. Evidence import accepts one JSON record. Commands return JSON.
 The [roadmap](ROADMAP.md) includes a local example.
 
 ## 18. Configuration & secrets
@@ -561,10 +606,11 @@ The [roadmap](ROADMAP.md) includes a local example.
 | `@hydra/core` | SQLite transactions, checkpoints, event bus and replay |
 | `@hydra/execution` | Policy checks, Playwright and trace capture |
 | `@hydra/judge` | Deterministic assessment |
-| `@hydra/cli` | Browser and tree commands |
+| `@hydra/cli` | Browser, tree and evidence commands |
+| `@hydra/parsing` | Redaction, source selection and observation identity |
+| `@hydra/evidence` | Artifact storage, metadata index, verification and retention |
 
-P3 will add `@hydra/parsing` for observations and `@hydra/evidence` for storage, verification, export and retention.
-The core will coordinate transactions across the evidence store and TestTree.
+The core coordinates archives and transactions across the evidence store and TestTree.
 
 ## 20. Phases
 
@@ -577,6 +623,8 @@ P5 adds search. P6 adds planning for local tests. P7 adds the web interface and 
 The suite checks graph validity, transitions, evidence, revision conflicts, isolation, redaction and replay.
 It forces a failed append and terminates a child process during an open transaction.
 The CLI tests use temporary databases and synthetic data.
+P3 tests cover migration, interrupted publication, duplicate content, historical references, corrupt files and archive restore.
+CI runs both local browser scripts after the unit tests.
 
 ## 22. Decisions
 

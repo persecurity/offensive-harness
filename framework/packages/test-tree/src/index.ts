@@ -81,6 +81,7 @@ export function changeStatus(tree: TestTree, input: unknown): TestTree {
     ...node,
     status,
     reviewer,
+    attemptId: review || status === "awaiting_review" ? node.attemptId : undefined,
     evidence: review ? node.evidence : [...new Set(change.evidence)],
   };
   return {
@@ -97,5 +98,32 @@ export function coverage(tree: TestTree) {
     total: leaves.length,
     reviewed,
     interruptedCandidates: leaves.filter((n) => n.status === "running").map((n) => n.id),
+  };
+}
+
+export function linkEvidence(
+  tree: TestTree,
+  set: import("@hydra/contracts").EvidenceSet,
+): TestTree {
+  const leaf = tree.nodes.find((n) => n.id === set.nodeId);
+  if (
+    tree.runId !== set.runId ||
+    !leaf ||
+    (leaf.status !== "running" && !(leaf.status === "awaiting_review" && !leaf.evidenceVersion))
+  )
+    throw Error("Expected a running leaf or legacy pending review");
+  if (set.evidenceVersion !== (leaf.evidenceVersion ?? 0) + 1)
+    throw Error("Invalid evidence version");
+  const evidence = set.records.map((record) => record.evidence.id);
+  const updated = {
+    ...leaf,
+    evidence,
+    attemptId: set.attemptId,
+    evidenceVersion: set.evidenceVersion,
+  };
+  return {
+    ...tree,
+    revision: tree.revision + 1,
+    nodes: tree.nodes.map((n) => (n === leaf ? updated : n)),
   };
 }
