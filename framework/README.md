@@ -1,34 +1,21 @@
 # framework/ — Swarm Adversarial Testing Framework (working name: HYDRA)
 
 The design lives in [`SPEC.md`](./SPEC.md). The plan lives in [`ROADMAP.md`](./ROADMAP.md).
-P0 (contracts) and P1 (execution core) are built. Later phases are still spec-only.
-
-**One line:** a universal, single-machine, browser-driven framework for adversarially testing your
-own LLM-agent products — it drives any browser UI like a human, injects attacker content through
-configured surfaces (typed fields + locally hosted artifacts), and scores outcomes with a
-switchable judge (deterministic / LLM / human), with a from-scratch swarm of agents for recon,
-payload design, execution, evaluation, and memory.
-
-**Locked decisions**
-- Purpose: test **your own** models/SUTs · Targets: **browser-UI only (Playwright)**
-- Stack: **TypeScript/Node + pnpm monorepo** · Swarm: **from scratch** · Topology: **single machine**
-- Judges: **deterministic / LLM / human**, one switch; human review required v1
-- Routing: **OpenRouter default** · Memory: **TypeSense + Neo4j**
-- Behavior: **human-like by default**, switch to **swarm** mode
-- Approvals: **web UI** for changing/destructive actions
-- Secrets: **environment only** · License: **MIT**
-
-**Open items to confirm:** see `SPEC.md` §22.
+P2 adds the local TestTree, a SQLite checkpoint and a typed event bus.
+The [local example](ROADMAP.md#local-example) shows the project commands.
+Use Node.js 24 or later.
 
 ## Packages
 
 - `@hydra/contracts` — zod schemas and JSON Schema for every interface.
+- `@hydra/test-tree` — requirement hierarchy, dependencies and status transitions.
+- `@hydra/core` — checkpoint storage, recovery and local events.
 - `@hydra/execution` — Playwright driver, selector resolver, pacing, trace capture, redaction,
   approval gate, and browser adapters.
 - `@hydra/judge` — deterministic Trace scoring. LLM and human judges arrive in P4.
-- `@hydra/cli` — the `hydra` command: `profile check` and `run`.
+- `@hydra/cli` — the `hydra` commands for trees, profiles and attempts.
 
-## Quickstart (P1 demo)
+## Quickstart (P1.5 demo)
 
 The demo tests a small local app. The app runs a naive support assistant. The assistant leaks a
 staff-only secret when a ticket injects a direct instruction. HYDRA detects the leak. All data is
@@ -53,7 +40,7 @@ node packages/cli/dist/bin.js profile check examples/sample-sut/profile.yaml \
   --url http://localhost:4173/ --serve examples/sample-sut/app
 ```
 
-4. Run one attempt. The `--approve-all` flag approves the gated submit under an attested operator.
+4. Run one attempt. The `--approve-all` flag authorizes changes under the named CLI operator.
 
 ```bash
 node packages/cli/dist/bin.js run \
@@ -62,12 +49,43 @@ node packages/cli/dist/bin.js run \
   --serve examples/sample-sut/app --approve-all
 ```
 
-5. Read the results in `runs/sample-run/`. The folder holds `trace.jsonl`, `verdict.json`,
+5. Read the results in `runs/sample-run/<attemptId>/`. The folder holds `trace.jsonl`, `verdict.json`,
    `attempt.json`, `audit.jsonl`, and `summary.md`.
 
 The driver prefers Playwright's bundled Chromium. The driver uses an installed Google Chrome if no
 bundled browser is present. Set `HYDRA_BROWSER_CHANNEL` or `HYDRA_BROWSER_EXECUTABLE` to override.
 
-Without `--approve-all`, the driver blocks the submit and records the block. No content is posted.
+## P1.5 safeguards
 
-Status: P1 execution core · License: MIT
+The local sample permits field edits. Without `--approve-all`, the driver stops before submission.
+The flag requires the CLI channel and `rules.automationConsent: true`.
+The driver requires approval for local field edits when `requireFor` includes `modify`.
+The policy can also require approval for reads.
+Only reads can use `autoApprove`.
+
+The driver checks the origin and path of each HTTP request that Playwright intercepts.
+Local tests require one scope entry on localhost, 127.0.0.1 or [::1].
+They permit WebSockets and up to five GET or HEAD redirects within that scope.
+The driver retrieves redirected content under the original browser URL.
+The CLI saves `final.png` for local tests if the policy permits screenshots.
+It masks form controls, editable elements, frames and elements with `data-sensitive`.
+Other visible text can appear in the image.
+Remote tests retain approval for edits and block redirects, WebSockets and screenshots.
+The driver blocks service workers in all tests.
+These checks do not replace network isolation.
+
+The CLI supports only the deterministic judge.
+For multiple criteria, each criterion requires `checkIndexes`.
+Each index refers to a check in `deterministic`. The first index is zero.
+The overall score counts each check once.
+
+An automatic match sets `automaticPassed` to true.
+The CLI leaves `passed` false until a human approves the result.
+P4 will add the review interface.
+Exit code 0 means the attempt completed, even without a match.
+Exit code 1 indicates an execution error or a policy denial.
+Exit code 2 indicates a usage error.
+
+Each attempt has a separate directory.
+The CLI appends each approval decision to `audit.jsonl` before the action.
+It writes the other reports after the attempt.

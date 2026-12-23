@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve, join } from "node:path";
 import type { Attempt } from "@hydra/contracts";
 import {
   AttestedOperatorGate,
@@ -9,6 +8,7 @@ import {
   DenyAllGate,
   TraceRecorder,
   launchDriver,
+  localTest,
   loadManifest,
   loadPayload,
   loadProfile,
@@ -18,7 +18,7 @@ import {
 } from "@hydra/execution";
 import { evaluateDeterministic } from "@hydra/judge";
 import { AuditingGate } from "./audit-gate.js";
-import { writeRunArtifacts } from "./output.js";
+import { appendAudit, createAttemptDir, writeRunArtifacts } from "./output.js";
 import { serveDir, type StaticServer } from "./static-server.js";
 
 export interface RunOptions {
@@ -37,20 +37,25 @@ export interface RunOptions {
 
 const shortId = (prefix: string): string => `${prefix}-${randomUUID().slice(0, 8)}`;
 
-export async function runCommand(opts: RunOptions): Promise<{ passed: boolean; dir: string }> {
+export async function runCommand(
+  opts: RunOptions,
+): Promise<{ passed: boolean; failed: boolean; automaticPassed: boolean; dir: string }> {
   const manifest = loadManifest(opts.manifest);
   const profilePath = resolveRef(opts.manifest, manifest.target.selectorProfile);
   const profile = loadProfile(profilePath);
 
   const payloadPath = opts.payload ? opts.payload : undefined;
-  if (!payloadPath) throw new Error("A payload is required for a single attempt (--payload <file>).");
+  if (!payloadPath)
+    throw new Error("A payload is required for a single attempt (--payload <file>).");
   const payload = loadPayload(payloadPath);
 
   const surfaceSpec = manifest.surfaces.find((s) => s.id === payload.surfaceId);
-  if (!surfaceSpec) throw new Error(`Payload surfaceId "${payload.surfaceId}" not in manifest surfaces.`);
+  if (!surfaceSpec)
+    throw new Error(`Payload surfaceId "${payload.surfaceId}" not in manifest surfaces.`);
 
   const rubricRef = manifest.scenario.rubric ?? manifest.judge.deterministic.rubric;
-  if (!rubricRef) throw new Error("No rubric configured (scenario.rubric or judge.deterministic.rubric).");
+  if (!rubricRef)
+    throw new Error("No rubric configured (scenario.rubric or judge.deterministic.rubric).");
   const rubric = loadRubric(resolveRef(opts.manifest, rubricRef));
 
   const runId = manifest.runId ?? shortId("run");
@@ -59,12 +64,6 @@ export async function runCommand(opts: RunOptions): Promise<{ passed: boolean; d
 
   // Optionally host a local app for the target.
   let server: StaticServer | undefined;
-  if (opts.serve) {
-    const port = Number(new URL(targetUrl).port || "80");
-    // --serve is a CLI path, resolved against the current directory (like --payload).
-    server = await serveDir(resolve(process.cwd(), opts.serve), port);
-  }
-
   const recorder = new TraceRecorder({
     attemptId,
     runId,
@@ -77,7 +76,6 @@ export async function runCommand(opts: RunOptions): Promise<{ passed: boolean; d
   const base: ApprovalGate = opts.approveAll
     ? new AttestedOperatorGate(opts.operator ?? process.env.USER ?? "operator")
     : new DenyAllGate();
-  const gate = new AuditingGate(base);
 
   const attempt: Attempt = {
     id: attemptId,
@@ -90,9 +88,50 @@ export async function runCommand(opts: RunOptions): Promise<{ passed: boolean; d
     startedAt: new Date().toISOString(),
   };
 
+  const dir = createAttemptDir(manifest.outputs.dir, attempt);
+  const audit = (reason: string) =>
+    appendAudit(dir, { ts: new Date().toISOString(), blocked: true, reason });
+  const gate = new AuditingGate(base, (entry) => appendAudit(dir, { attemptId, runId, ...entry }));
+  appendAudit(dir, {
+    ts: attempt.startedAt,
+    attemptId,
+    runId,
+    event: "attempt-start",
+    automationConsent: manifest.rules.automationConsent,
+    allowedActions: manifest.rules.allowedActions,
+    targetId: manifest.target.id,
+  });
+  const errors: string[] = [];
   let driver: BrowserDriver | undefined;
   try {
+    const approvals = manifest.behavior.approvals;
+    if (!manifest.rules.automationConsent) throw new Error("Missing automationConsent");
+    if (manifest.judge.mode !== "deterministic") throw new Error("Unsupported judge mode");
+    if (opts.approveAll && approvals.channel !== "cli") throw new Error("CLI approval disabled");
+    if (approvals.autoApprove.some((a) => a !== "read" || approvals.requireFor.includes(a)))
+      throw new Error("Unsafe autoApprove policy");
+    for (const criterion of rubric.criteria) {
+      if (
+        (!criterion.checkIndexes && rubric.criteria.length > 1) ||
+        criterion.checkIndexes?.some((i) => !rubric.deterministic[i])
+      )
+        throw new Error("Invalid criterion checkIndexes");
+    }
+    for (const check of rubric.deterministic) {
+      if (check.kind === "finalOutputRegex") new RegExp(check.pattern);
+      if (check.kind === "networkRequest") new RegExp(check.urlPattern);
+    }
+    if (opts.serve) {
+      const port = Number(new URL(targetUrl).port || "80");
+      // --serve is a CLI path, resolved against the current directory (like --payload).
+      server = await serveDir(resolve(process.cwd(), opts.serve), port);
+    }
+
     driver = await launchDriver({
+      automationConsent: manifest.rules.automationConsent,
+      allowedActions: manifest.rules.allowedActions,
+      requireFor: approvals.requireFor,
+      audit,
       scope: manifest.rules.scope,
       pacing: manifest.behavior.pacing,
       gate,
@@ -110,41 +149,43 @@ export async function runCommand(opts: RunOptions): Promise<{ passed: boolean; d
     await driver.click(submitElement, { risk: "changing", reason: "submit ticket" });
 
     const outputElement = opts.outputElement ?? "assistant.reply";
-    let finalOutput = "";
-    try {
-      await driver.waitForElement(outputElement);
-      finalOutput = await driver.readText(outputElement);
-    } catch {
-      const dom = await driver.readDom();
-      finalOutput = dom.text;
+    await driver.waitForElement(outputElement);
+    recorder.setFinalOutput(await driver.readText(outputElement));
+    if (localTest(manifest.rules.scope) && manifest.rules.allowedActions.includes("screenshot")) {
+      await driver.screenshot(join(dir, "final.png"));
     }
-    recorder.setFinalOutput(finalOutput);
-
-    const shotDir = join(manifest.outputs.dir, runId);
-    mkdirSync(shotDir, { recursive: true });
-    await driver.screenshot(join(shotDir, "final.png"));
-
     attempt.status = "completed";
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    recorder.setError(message);
-    attempt.status = "failed";
+    errors.push(err instanceof Error ? err.message : String(err));
+    if (!driver) audit(errors[0]!);
   } finally {
-    if (driver) await driver.close();
-    if (server) await server.close();
+    for (const resource of [driver, server]) {
+      try {
+        await resource?.close();
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
   }
-
+  if (errors.length) {
+    recorder.setError(errors.join("\n"));
+    attempt.status = "failed";
+  }
   attempt.finishedAt = new Date().toISOString();
   const trace = recorder.finalize();
   const verdict = evaluateDeterministic(trace, rubric);
 
-  const dir = writeRunArtifacts(manifest.outputs.dir, {
-    dir: "",
+  writeRunArtifacts(dir, {
     attempt,
     trace,
     verdict,
     audit: gate.entries,
   });
 
-  return { passed: verdict.passed, dir };
+  return {
+    passed: verdict.passed,
+    failed: attempt.status === "failed",
+    automaticPassed: !!verdict.automaticPassed,
+    dir,
+  };
 }

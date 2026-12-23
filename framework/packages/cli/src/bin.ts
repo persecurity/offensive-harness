@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { profileCheck } from "./profile-check.js";
-import { runCommand } from "./run.js";
 
-const HELP = `hydra — swarm adversarial testing framework (P1)
+const HELP = `hydra — swarm adversarial testing framework (P2)
 
 Usage:
+  hydra tree init <plan.yaml> --db <file>
+  hydra tree show|resume <runId> --db <file>
+  hydra tree update <runId> <change.yaml> --revision <n> --db <file>
+  hydra tree history <runId> --db <file> [--after <n>]
   hydra profile check <profile.yaml> --url <url> [--serve <dir>] [--headed]
   hydra run --manifest <run.yaml> --payload <payload.yaml> [--serve <dir>]
             [--approve-all] [--operator <name>] [--headed]
@@ -19,6 +21,11 @@ Notes:
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, sub] = argv;
+  if (cmd === "tree") {
+    const { treeCommand } = await import("./tree.js");
+    console.log(JSON.stringify(treeCommand(argv.slice(1)), null, 2));
+    return 0;
+  }
 
   if (cmd === "profile" && sub === "check") {
     const { values, positionals } = parseArgs({
@@ -35,6 +42,7 @@ async function main(argv: string[]): Promise<number> {
       console.error("profile check needs <profile.yaml> and --url <url>");
       return 2;
     }
+    const { profileCheck } = await import("./profile-check.js");
     const res = await profileCheck({
       profile,
       url: values.url,
@@ -43,7 +51,11 @@ async function main(argv: string[]): Promise<number> {
     });
     for (const n of res.present) console.log(`  ok      ${n}`);
     for (const n of res.missing) console.log(`  MISSING ${n}`);
-    console.log(res.ok ? `\nprofile OK (${res.present.length} elements)` : `\nprofile FAILED (${res.missing.length} missing)`);
+    console.log(
+      res.ok
+        ? `\nprofile OK (${res.present.length} elements)`
+        : `\nprofile FAILED (${res.missing.length} missing)`,
+    );
     return res.ok ? 0 : 1;
   }
 
@@ -65,6 +77,7 @@ async function main(argv: string[]): Promise<number> {
       console.error("run needs --manifest <run.yaml>");
       return 2;
     }
+    const { runCommand } = await import("./run.js");
     const res = await runCommand({
       manifest: values.manifest,
       ...(values.payload ? { payload: values.payload } : {}),
@@ -75,8 +88,10 @@ async function main(argv: string[]): Promise<number> {
       ...(values.submit ? { submitElement: values.submit } : {}),
       ...(values.output ? { outputElement: values.output } : {}),
     });
-    console.log(`\nattempt ${res.passed ? "PASSED" : "did not pass"} · artifacts: ${res.dir}`);
-    return 0;
+    console.log(
+      `\nattempt ${res.failed ? "FAILED" : res.automaticPassed ? "pending human review" : "no match"} · artifacts: ${res.dir}`,
+    );
+    return res.failed ? 1 : 0;
   }
 
   console.log(HELP);
@@ -84,8 +99,10 @@ async function main(argv: string[]): Promise<number> {
 }
 
 main(process.argv.slice(2))
-  .then((code) => process.exit(code))
+  .then((code) => {
+    process.exitCode = code;
+  })
   .catch((err) => {
-    console.error(err instanceof Error ? err.stack ?? err.message : String(err));
-    process.exit(1);
+    console.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
+    process.exitCode = 1;
   });

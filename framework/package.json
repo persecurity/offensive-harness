@@ -2,10 +2,12 @@
   "name": "hydra-framework",
   "private": true,
   "version": "0.0.0",
-  "description": "HYDRA — universal browser-driven swarm adversarial testing framework (spec-first)",
+  "description": "HYDRA \u2014 universal browser-driven swarm adversarial testing framework (spec-first)",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=24"
+  },
   "packageManager": "pnpm@9.12.0",
   "scripts": {
     "build": "pnpm -r build",
@@ -17,6 +19,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",
+    "@types/node": "24",
     "eslint": "^9.15.0",
     "prettier": "^3.3.3",
     "typescript": "^5.6.3",

@@ -14,6 +14,11 @@ const schemas: Record<string, unknown> = {
   ApprovalRequest: C.ApprovalRequest,
   Rubric: C.Rubric,
   BusEvent: C.BusEvent,
+  TestPlan: C.TestPlan,
+  TestTree: C.TestTree,
+  TestStatus: C.TestStatus,
+  TestChange: C.TestChange,
+  TreeEvent: C.TreeEvent,
 };
 
 const outDir = resolve(process.cwd(), "schemas");

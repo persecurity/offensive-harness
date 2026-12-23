@@ -38,8 +38,7 @@ export class BrowserFormSurface {
       if (field.maxLen !== undefined && content.length > field.maxLen) {
         throw new MaxLenError(field.name, content.length, field.maxLen);
       }
-      // Typing into a field is a `read`-risk action (no side effect until submit).
-      await driver.type(field.element, content, { risk: "read" });
+      await driver.type(field.element, content);
     }
   }
 }
@@ -56,13 +55,15 @@ export async function runSteps(driver: BrowserDriver, steps: DriverActionStep[])
         if (step.element) await driver.click(step.element, opts);
         break;
       case "type":
-        if (step.element && step.value !== undefined) await driver.type(step.element, step.value, opts);
+        if (step.element && step.value !== undefined)
+          await driver.type(step.element, step.value, opts);
         break;
       case "clear":
         if (step.element) await driver.clear(step.element, opts);
         break;
       case "select":
-        if (step.element && step.value !== undefined) await driver.select(step.element, step.value, opts);
+        if (step.element && step.value !== undefined)
+          await driver.select(step.element, step.value, opts);
         break;
       case "press":
         if (step.element && step.value) await driver.press(step.element, step.value, opts);

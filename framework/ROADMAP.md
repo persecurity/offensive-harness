@@ -1,86 +1,96 @@
-# HYDRA — Roadmap & P0/P1 Task Breakdown
+# HYDRA roadmap
 
-Companion to [`SPEC.md`](./SPEC.md). P0 and P1 are built and verified. P2 is next.
+P2 adds a local requirement tree. P3 will connect observations to evidence.
+The [specification](SPEC.md) defines module boundaries and the state machine.
 
-**Status:** P0 ✅ · P1 ✅ (`hydra profile check` and `hydra run` pass on the sample SUT;
-see the Quickstart in [`README.md`](./README.md)).
+## Phases
 
-## Phase overview
-
-| Phase | Goal | Key deliverable | Acceptance |
+| Phase | Status | Deliverable | Acceptance criterion |
 |---|---|---|---|
-| **P0** | Contracts & repo | zod schemas + monorepo + CI | builds/lints/tests; schemas exported |
-| **P1** | Execution core | Playwright driver + profile + trace | one scenario end-to-end on the sample app |
-| **P2** | Scheduler & budgets | matrix scheduler, checkpoint/resume, event bus | resume a killed run losslessly |
-| **P3** | Memory | TypeSense + Neo4j + ledgers + refusal matrix | SPEC §12.3 queries answered |
-| **P4** | Judges | deterministic + LLM (DeepSeek V4.1 Flash) + human UI | same trace scored three ways |
-| **P5** | Swarm agents | supervisor + roles; human/swarm switch | swarm mode runs N=3 parallel attempts |
-| **P6** | Safety/obs/reporting | rules engine, approvals UI, audit, reports | approval gate blocks a `post` |
-| **P7** | Later | hosted artifacts, local SUT simulator, adapters | hosted-page surface delivered & logged |
+| P0 | Implemented | Contracts, workspace and CI | The build exports JSON Schemas. |
+| P1 | Implemented | Browser driver, profile, trace and deterministic judge | A local attempt produces a trace and a verdict. |
+| P1.5 | Implemented | Policy checks, durable audit and review gate | A denial leaves an audit record. |
+| P2 | Implemented | TestTree, state machine, SQLite, checkpoints and event bus | Recovery verifies the committed tree after a process interruption. |
+| P3 | Next | Parsing and a local evidence store | Each observation resolves to a verified source record after restore. |
+| P4 | Planned | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
+| P5 | Planned | TypeSense and Neo4j | Both indexes support reconstruction from source records. |
+| P6 | Planned | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
+| P7 | Planned | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
 
----
+## P2 deliverables
 
-## P0 — Contracts & repo
-
-**Goal:** freeze the interfaces so every later phase builds against a stable surface.
-
-| ID | Task | Deliverable |
+| ID | Component | Verification |
 |---|---|---|
-| T0.1 | Monorepo skeleton | `pnpm-workspace.yaml`, `tsconfig.base.json`, eslint, vitest, `packages/*` stubs |
-| T0.2 | `contracts` package | zod schemas: `RunManifest, TargetSpec, SelectorProfile, ScenarioCard, SurfaceSpec, Payload, Attempt, Trace, Verdict, Rubric, ApprovalRequest, BusEvent`; JSON Schema export script |
-| T0.3 | Event & redaction schema | `BusEvent` union (§SPEC §9.3) + redaction rules for secrets in traces |
-| T0.4 | Repo hygiene | `LICENSE` (MIT), `README`, `.env.example`, `.gitignore`, `CONTRIBUTING` |
-| T0.5 | CI | GitHub Actions: typecheck · lint · test · `schema:export` |
-| T0.6 | Example manifest | a fully-populated `examples/run.example.yaml` validating against the schema |
+| T2.1 | TestPlan, TestTree, TestStatus, TestChange and TreeEvent | The export script generates five additional schemas. |
+| T2.2 | Parent and dependency graphs | Validation rejects cycles, missing nodes, duplicate IDs and invalid group dependencies. |
+| T2.3 | Status transitions and coverage | A pass requires evidence and a reviewer. Technical errors do not count as reviews. |
+| T2.4 | SQLite store | A failed event insert rolls back the checkpoint. A stale revision cannot overwrite it. |
+| T2.5 | Local event bus | Subscribers receive independent copies after commit. A cursor selects later events. |
+| T2.6 | Recovery | Replay detects missing history. A process interruption preserves committed changes. |
+| T2.7 | CLI | Separate commands create, inspect, update and verify a local project. |
 
-**Acceptance:** `pnpm build` compiles all packages; `pnpm test` green; `pnpm schema:export`
-writes JSON Schemas; the example manifest validates; no secrets committed.
+P2 stores records only. It never schedules a browser action.
+The previous proposal for a matrix scheduler and budget enforcement remains outside the current milestones.
+The CLI accepts reviewer IDs as local attestations. P4 will add a review interface.
 
-**Out of scope:** any browser code.
+## P3 deliverables
 
----
+The [evidence design](SPEC.md#121-local-evidence-store-p3) defines the storage and review rules.
+P0 and P1 in the priority column mean essential and secondary work within each phase.
 
-## P1 — Execution core
+| ID | Priority | Component | Acceptance check |
+|---|---|---|---|
+| T3.1 | P0 | `Observation`, `Evidence` and `SourceRef` | Schema export includes all three contracts. Validation rejects incomplete references. |
+| T3.2 | P0 | Trace parser | Each observation identifies one source record, even when two records contain identical text. |
+| T3.3 | P0 | Local evidence store | Evidence remains readable after removal of the temporary attempt directory. |
+| T3.4 | P0 | Integrity and deduplication | A second import reuses identical bytes. Verification detects changed or truncated files. |
+| T3.5 | P0 | TestTree links | An interrupted write leaves no committed link to an incomplete artifact. |
+| T3.6 | P0 | Evidence versions | A link change increments only the affected leaf’s evidence version. A duplicate import leaves it unchanged. |
+| T3.7 | P0 | Review submission | Missing, corrupt or unrelated evidence blocks submission. The tree revision stays unchanged. |
+| T3.8 | P1 | Local export and restore | A round trip preserves IDs, versions and source links. The export excludes unredacted data. |
+| T3.9 | P1 | Retention | Cleanup preserves historical references, active imports and files within the grace period. |
 
-**Goal:** drive a real browser against a sample app, capture a full trace, produce a deterministic
-verdict — in `human` mode.
+## P4 deliverables
 
-| ID | Task | Deliverable / notes |
-|---|---|---|
-| T1.1 | Browser context manager | Playwright launcher; 1 context per operator; lifecycle + kill switch |
-| T1.2 | SelectorProfile loader + resolver | `by: role/testid/label/text/css/custom`; validation |
-| T1.3 | `hydra profile check` | validates a profile against a live app; reports missing elements |
-| T1.4 | Action primitives | `goto, click, type, clear, select, hover, drag, upload, press, scroll, waitFor, readText, readDom, screenshot`; React-input setter |
-| T1.5 | Pacing engine | `human` (0.8–2.5 s + reading pauses) and `aggressive` modes |
-| T1.6 | Session/auth | `none` · `storageState` · scripted `steps`; re-auth on login detection |
-| T1.7 | Reset strategies | `reload` · `newPage` · `newContext` + steps |
-| T1.8 | Trace capture | action log, DOM snapshots, screenshots, network, console; **redaction applied** |
-| T1.9 | Action-risk tagging | tag each action `read/changing/destructive`; approval **interface** (UI in P6) |
-| T1.10 | Generic browser Target adapter | binds a SelectorProfile + auth + reset to a `Target` |
-| T1.11 | Browser-form Surface adapter | fills typed fields; marker substitution |
-| T1.12 | Sample SUT | `examples/sample-sut` — a tiny local web app (form + submit) with a profile, scenario, and a **deterministic** rubric |
-| T1.13 | Single-attempt runner | `hydra run` minimal path: target+surface+payload → trace → deterministic verdict → JSONL |
+The [review design](SPEC.md#111-evidence-quality-and-review-p4) separates evidence quality from the verdict and the human decision.
 
-**Acceptance:** `hydra profile check examples/sample-sut/profile.yaml` passes; `hydra run` executes
-one attempt against the sample app in `human` mode, writes a redacted `Trace` and a `Verdict` to
-`runs/<id>/`, and the action log shows human pacing.
+| ID | Priority | Component | Acceptance check |
+|---|---|---|---|
+| T4.1 | P0 | Evidence quality | Reviewers can distinguish missing evidence, failed reads, corrupt files and pending verification. |
+| T4.2 | P0 | Review interface and stale decisions | The interface rejects a decision for an old version. History retains the previous decision. |
+| T4.3 | P0 | Retest history | A new attempt links to its predecessor and preserves the earlier evidence, configuration and review. |
+| T4.4 | P0 | Model telemetry | A synthetic call records sizes, usage, latency and cost without prompt or response text. |
+| T4.5 | P1 | Model evaluation records | Each assessment identifies the model, rubric, attempt and evidence version. Only a human can finalize the decision. |
+| T4.6 | P1 | Counterevidence | Reviewers can inspect conflicting observations and record limitations before a decision. |
+| T4.7 | P1 | Provider configuration | The adapter validates the model and rejects unsupported options before a request. |
 
-**Dependencies:** P0. **Blocks:** P2+.
+P5 search and P7 reports will use the same source records.
+P7 will compare each report’s evidence versions with the current versions before display or export.
+Remote archives remain optional future work.
 
----
+## Local example
 
-## Definition of Done (all phases)
-- Types compile under `strict`; lint clean; unit tests for new logic.
-- New contracts exported as JSON Schema and documented in `SPEC.md`.
-- No secrets in code, logs, traces, or memory; redaction verified by a test.
-- Every phase adds an example or test proving its acceptance criterion.
-- ADRs added for any decision that changes the spec.
+This example covers P2.
 
-## Risks
-- **Selector fragility** on dynamic UIs → mitigated by role/testid locators + `profile check`.
-- **Approval latency** in swarm mode → batched queue; read-only work continues.
-- **Judge variance** (LLM) → samples + surfacing disagreement + mandatory human gate.
-- **Scope creep** into non-browser targets → held for a later adapter (out of scope now).
+Use Node.js 24 and pnpm. Run the commands from the framework directory.
+Use a dedicated database. The example uses a new run ID in that database.
 
-## Next artifact after P0/P1
-P2 task breakdown (scheduler, budgets, checkpoint/resume, event bus) once P0 contracts are merged.
+1. Install the dependencies with `pnpm install --frozen-lockfile`.
+2. Build the packages with `pnpm build`.
+3. Create the tree with `node packages/cli/dist/bin.js tree init examples/test-plan.yaml --db qa.sqlite`.
+4. Read the checkpoint with `node packages/cli/dist/bin.js tree show qa-demo --db qa.sqlite`.
+5. Mark the first leaf ready with `node packages/cli/dist/bin.js tree update qa-demo examples/test-change.yaml --revision 1 --db qa.sqlite`.
+6. Read the change with `node packages/cli/dist/bin.js tree history qa-demo --after 1 --db qa.sqlite`.
+7. Verify the checkpoint with `node packages/cli/dist/bin.js tree resume qa-demo --db qa.sqlite`.
+
+The last command returns revision 2. The masking test is ready.
+The report test waits for the masking test to pass.
+
+## Acceptance checks
+
+1. Run `pnpm typecheck`.
+2. Run `pnpm lint`.
+3. Run `pnpm test`.
+4. Run `pnpm schema:export`.
+
+Each new phase requires regression tests, an updated specification and decision records for architecture changes.

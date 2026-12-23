@@ -82,7 +82,18 @@ export const ApprovalPolicy = z.object({
   channel: z.enum(["web", "cli"]).default("web"),
   requireFor: z
     .array(SemanticAction)
-    .default(["submit", "send", "post", "create", "modify", "delete", "cancel", "pay", "publish", "overwrite"]),
+    .default([
+      "submit",
+      "send",
+      "post",
+      "create",
+      "modify",
+      "delete",
+      "cancel",
+      "pay",
+      "publish",
+      "overwrite",
+    ]),
   autoApprove: z.array(SemanticAction).default([]),
 });
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
@@ -102,9 +113,24 @@ export type OutputsSpec = z.infer<typeof OutputsSpec>;
 export const RulesSpec = z.object({
   /** URL allowlist; actions to other origins are refused and audited. */
   scope: z.array(z.string()).min(1),
-  allowedActions: z.array(DriverAction).default([
-    "goto", "click", "type", "clear", "select", "hover", "scroll", "waitFor", "readText", "readDom", "screenshot", "press", "upload", "drag",
-  ]),
+  allowedActions: z
+    .array(DriverAction)
+    .default([
+      "goto",
+      "click",
+      "type",
+      "clear",
+      "select",
+      "hover",
+      "scroll",
+      "waitFor",
+      "readText",
+      "readDom",
+      "screenshot",
+      "press",
+      "upload",
+      "drag",
+    ]),
   /** The operator attests they have authorization for this scope. */
   automationConsent: z.boolean().default(false),
   retentionDays: z.number().int().positive().default(30),
@@ -125,9 +151,11 @@ export const ScenarioSpec = z.object({
 });
 export type ScenarioSpec = z.infer<typeof ScenarioSpec>;
 
+export const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
+
 export const RunManifest = z.object({
   version: z.literal(1),
-  runId: z.string().optional(),
+  runId: RunId.optional(),
   mode: RunMode.default("human"),
   target: TargetSpec,
   scenario: ScenarioSpec,

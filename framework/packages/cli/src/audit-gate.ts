@@ -9,11 +9,16 @@ export interface AuditEntry {
 /** Wraps any gate and records every request + decision for the audit log. */
 export class AuditingGate implements ApprovalGate {
   readonly entries: AuditEntry[] = [];
-  constructor(private readonly inner: ApprovalGate) {}
+  constructor(
+    private readonly inner: ApprovalGate,
+    private readonly persist: (entry: AuditEntry) => void,
+  ) {}
 
   async request(req: ApprovalRequest): Promise<ApprovalDecision> {
     const decision = await this.inner.request(req);
-    this.entries.push({ ts: new Date().toISOString(), request: req, decision });
+    const entry = { ts: new Date().toISOString(), request: req, decision };
+    this.persist(entry);
+    this.entries.push(entry);
     return decision;
   }
 }

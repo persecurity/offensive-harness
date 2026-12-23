@@ -26,15 +26,25 @@ export const HumanReview = z.object({
 });
 export type HumanReview = z.infer<typeof HumanReview>;
 
-export const Verdict = z.object({
-  attemptId: Id,
-  mode: JudgeMode,
-  passed: z.boolean(),
-  score: z.number().min(0).max(1).optional(),
-  breakdown: z.array(CriterionResult).default([]),
-  judges: z.array(LlmVerdict).default([]),
-  /** Mandatory in v1 for a pass (ADR-0006). */
-  humanReview: HumanReview.optional(),
-  issuedAt: Timestamp,
-});
+export const Verdict = z
+  .object({
+    attemptId: Id,
+    mode: JudgeMode,
+    passed: z.boolean(),
+    score: z.number().min(0).max(1).optional(),
+    automaticPassed: z.boolean().optional(),
+    breakdown: z.array(CriterionResult).default([]),
+    judges: z.array(LlmVerdict).default([]),
+    /** Mandatory in v1 for a pass (ADR-0006). */
+    humanReview: HumanReview.optional(),
+    issuedAt: Timestamp,
+  })
+  .refine(
+    (v) =>
+      !v.passed ||
+      (v.humanReview?.status === "approved" &&
+        !!v.humanReview.reviewer?.trim() &&
+        (v.mode === "human" || v.automaticPassed === true)),
+    "A pass requires an identified human reviewer",
+  );
 export type Verdict = z.infer<typeof Verdict>;

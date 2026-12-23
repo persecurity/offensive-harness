@@ -49,3 +49,21 @@ describe("redaction", () => {
     expect(redact("nothing sensitive here")).toBe("nothing sensitive here");
   });
 });
+
+it("requires a named human reviewer for a pass", async () => {
+  const { Verdict } = await import("../src/index.js");
+  const v = {
+    attemptId: "a",
+    mode: "deterministic",
+    issuedAt: new Date().toISOString(),
+    passed: true,
+    automaticPassed: true,
+  };
+  expect(Verdict.safeParse(v).success).toBe(false);
+  for (const status of ["pending", "rejected", "approved"]) {
+    expect(Verdict.safeParse({ ...v, humanReview: { status, reviewer: "alice" } }).success).toBe(
+      status === "approved",
+    );
+  }
+  expect(Verdict.safeParse({ ...v, humanReview: { status: "approved" } }).success).toBe(false);
+});

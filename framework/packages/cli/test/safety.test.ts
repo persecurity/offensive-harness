@@ -1,0 +1,135 @@
+import { mkdtempSync, readFileSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { afterEach, expect, it, vi } from "vitest";
+import { loadManifest, launchDriver } from "@hydra/execution";
+import { runCommand } from "../src/run.js";
+import { serveDir } from "../src/static-server.js";
+import { appendAudit, createAttemptDir } from "../src/output.js";
+import { AuditingGate } from "../src/audit-gate.js";
+
+vi.mock("@hydra/execution", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@hydra/execution")>()),
+  launchDriver: vi.fn(),
+}));
+vi.mock("../src/static-server.js", () => ({ serveDir: vi.fn() }));
+
+const roots: string[] = [];
+afterEach(() => {
+  vi.resetAllMocks();
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "hydra-test-"));
+  roots.push(root);
+  const app = resolve("examples/sample-sut");
+  const config = loadManifest(join(app, "run.yaml"));
+  config.target.selectorProfile = join(app, "profile.yaml");
+  config.scenario.rubric = join(app, "rubric.yaml");
+  config.outputs.dir = root;
+  const manifest = join(root, "manifest.json");
+  const save = () => {
+    writeFileSync(manifest, JSON.stringify(config));
+    return { manifest, payload: join(app, "payload.yaml"), approveAll: true };
+  };
+  return { root, config, save };
+}
+const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), "utf8"));
+
+it.each(["consent", "judge", "channel", "autoApprove", "conflict"])(
+  "blocks invalid policy %s before launch",
+  async (reason) => {
+    const { config, save } = fixture();
+    if (reason === "consent") config.rules.automationConsent = false;
+    if (reason === "judge") config.judge.mode = "llm";
+    if (reason === "channel") config.behavior.approvals.channel = "web";
+    if (reason === "autoApprove") config.behavior.approvals.autoApprove = ["submit"];
+    if (reason === "conflict") {
+      config.behavior.approvals.autoApprove = ["read"];
+      config.behavior.approvals.requireFor = ["read"];
+    }
+    const result = await runCommand(save());
+    expect(result.failed).toBe(true);
+    expect(launchDriver).not.toHaveBeenCalled();
+    const audit = readFileSync(join(result.dir, "audit.jsonl"), "utf8").trim().split("\n");
+    expect(JSON.parse(audit[1]!).blocked).toBe(true);
+    expect(read(result.dir, "verdict.json").automaticPassed).toBe(false);
+  },
+);
+
+it("returns a nonzero process status on execution failure", () => {
+  const { config, save } = fixture();
+  config.rules.automationConsent = false;
+  const { manifest, payload } = save();
+  const result = spawnSync(
+    process.execPath,
+    ["packages/cli/dist/bin.js", "run", "--manifest", manifest, "--payload", payload],
+    { encoding: "utf8" },
+  );
+  expect(result.error).toBeUndefined();
+  expect(result.stdout, result.stderr).toContain("FAILED");
+  expect(result.status).toBe(1);
+});
+
+it("keeps each attempt and persists a denial before finalization", async () => {
+  const { root } = fixture();
+  const first = createAttemptDir(root, { runId: "same", id: "one" } as never);
+  const gate = new AuditingGate(
+    { request: async () => ({ approved: false, reviewer: "operator" }) },
+    (entry) => appendAudit(first, entry),
+  );
+  await gate.request({ action: "click", risk: "changing", reason: "token=private" });
+  expect(read(first, "audit.jsonl").decision.approved).toBe(false);
+  appendAudit(first, { blocked: true });
+  createAttemptDir(root, { runId: "same", id: "two" } as never);
+  const lines = readFileSync(join(first, "audit.jsonl"), "utf8").trim().split("\n");
+  expect(lines).toHaveLength(2);
+  expect(lines.join("")).not.toContain("private");
+  expect(() => createAttemptDir(root, { runId: "same", id: "one" } as never)).toThrow();
+});
+
+it("rejects unsafe IDs and symlink run directories", () => {
+  const { root } = fixture();
+  symlinkSync(root, join(root, "link"));
+  for (const runId of ["..", "../bad", "/tmp", "link", "a/b", "a\\b", ""])
+    expect(() => createAttemptDir(root, { runId, id: "one" } as never)).toThrow();
+});
+
+it.each(["read", "close", "none"])(
+  "preserves results and closes both resources on %s",
+  async (failure) => {
+    const { save } = fixture();
+    const close = vi.fn();
+    vi.mocked(serveDir).mockResolvedValue({ close } as never);
+    const driver = {
+      useProfile: vi.fn(),
+      goto: vi.fn(),
+      type: vi.fn(),
+      click: vi.fn(),
+      waitForElement: vi.fn(),
+      readText: vi.fn(() => {
+        if (failure === "read") throw Error("missing reply");
+        return "secret-demo";
+      }),
+      screenshot: vi.fn(),
+      readDom: vi.fn(),
+      close: vi.fn(() => {
+        if (failure === "close") throw Error("close failed");
+      }),
+    };
+    vi.mocked(launchDriver).mockResolvedValue(driver as never);
+    const result = await runCommand({ ...save(), serve: "mock" });
+    expect(driver.readDom).not.toHaveBeenCalled();
+    expect(driver.close).toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(result.failed).toBe(failure !== "none");
+    expect(result.automaticPassed).toBe(failure === "none");
+    expect(result.passed).toBe(false);
+    expect(driver.screenshot).toHaveBeenCalledTimes(failure === "read" ? 0 : 1);
+    expect(read(result.dir, "attempt.json").status).toBe(
+      failure === "none" ? "completed" : "failed",
+    );
+  },
+);

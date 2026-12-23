@@ -1,4 +1,10 @@
-import { BrowserDriver, DenyAllGate, TraceRecorder, launchDriver, loadProfile } from "@hydra/execution";
+import {
+  BrowserDriver,
+  DenyAllGate,
+  TraceRecorder,
+  launchDriver,
+  loadProfile,
+} from "@hydra/execution";
 import { serveDir, type StaticServer } from "./static-server.js";
 
 export interface ProfileCheckOptions {
@@ -17,7 +23,7 @@ export interface ProfileCheckResult {
 
 /**
  * Load a SelectorProfile and verify every element resolves on a live page.
- * Read-only: no action is gated or traced. Reports missing elements.
+ * The driver permits only navigation and inspection. Reports missing elements.
  */
 export async function profileCheck(opts: ProfileCheckOptions): Promise<ProfileCheckResult> {
   const profile = loadProfile(opts.profile);
@@ -42,6 +48,10 @@ export async function profileCheck(opts: ProfileCheckOptions): Promise<ProfileCh
   let driver: BrowserDriver | undefined;
   try {
     driver = await launchDriver({
+      automationConsent: true, // The explicit profile check permits only navigation and inspection.
+      allowedActions: ["goto", "readText"],
+      requireFor: [],
+      audit: (reason) => console.error(reason),
       scope: [opts.url],
       pacing: { mode: "aggressive", minDelayMs: 0, maxDelayMs: 0, readingPauseMs: 0 },
       gate: new DenyAllGate(),
@@ -56,8 +66,11 @@ export async function profileCheck(opts: ProfileCheckOptions): Promise<ProfileCh
       else missing.push(name);
     }
   } finally {
-    if (driver) await driver.close();
-    if (server) await server.close();
+    try {
+      await driver?.close();
+    } finally {
+      await server?.close();
+    }
   }
 
   return { ok: missing.length === 0, present, missing };

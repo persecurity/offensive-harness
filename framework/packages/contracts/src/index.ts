@@ -11,3 +11,4 @@ export * from "./verdict.js";
 export * from "./approval.js";
 export * from "./events.js";
 export * from "./redaction.js";
+export * from "./tree.js";

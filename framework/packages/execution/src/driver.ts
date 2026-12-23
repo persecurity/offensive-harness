@@ -1,20 +1,50 @@
-import {
-  chromium,
-  type Browser,
-  type BrowserContext,
-  type Page,
-} from "playwright";
-import type { ActionRisk, DriverAction, PacingSpec, SelectorProfile } from "@hydra/contracts";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import type {
+  ActionRisk,
+  DriverAction,
+  SemanticAction,
+  PacingSpec,
+  SelectorProfile,
+} from "@hydra/contracts";
 import { Pacer, type Sleep } from "./pacing.js";
 import { ProfileResolver } from "./profile.js";
 import { defaultRisk, isGated, type ApprovalGate } from "./risk.js";
 import type { TraceRecorder } from "./trace.js";
 
 export class ApprovalDeniedError extends Error {
-  constructor(public readonly action: DriverAction, public readonly element?: string) {
+  constructor(
+    public readonly action: DriverAction,
+    public readonly element?: string,
+  ) {
     super(`Approval denied for ${action}${element ? ` on ${element}` : ""}`);
     this.name = "ApprovalDeniedError";
   }
+}
+
+export function inScope(scope: string[], raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      /%2f|%5c/i.test(url.pathname)
+    )
+      return false;
+    return scope.some((entry) => {
+      const base = new URL(entry);
+      if (base.username || base.password || base.origin !== url.origin) return false;
+      const path = base.pathname.replace(/\/$/, "");
+      return url.pathname === path || url.pathname.startsWith(path + "/");
+    });
+  } catch {
+    return false;
+  }
+}
+
+export function localTest(scope: string[]): boolean {
+  if (scope.length !== 1 || !inScope(scope, scope[0]!)) return false;
+  return ["127.0.0.1", "[::1]", "localhost"].includes(new URL(scope[0]!).hostname);
 }
 
 export class ScopeError extends Error {
@@ -26,6 +56,10 @@ export class ScopeError extends Error {
 
 export interface DriverOptions {
   scope: string[];
+  automationConsent: boolean;
+  allowedActions: DriverAction[];
+  requireFor: SemanticAction[];
+  audit: (reason: string) => void;
   pacing: PacingSpec;
   gate: ApprovalGate;
   recorder: TraceRecorder;
@@ -44,12 +78,12 @@ interface ActOpts {
 }
 
 /**
- * One browser context per driver. All actions run through a single serial queue,
- * so no two actions touch the page at once. Read actions run free; changing and
- * destructive actions pass through the approval gate first.
+ * The driver checks the policy before each action in the queue.
+ * The approval gate checks all changes and each read that requires approval.
  */
 export class BrowserDriver {
   private queue: Promise<unknown> = Promise.resolve();
+  private violation?: Error;
   private resolver?: ProfileResolver;
 
   private constructor(
@@ -61,24 +95,88 @@ export class BrowserDriver {
   ) {}
 
   static async launch(opts: DriverOptions): Promise<BrowserDriver> {
+    if (!opts.automationConsent) {
+      opts.audit("Missing automationConsent");
+      throw new Error("Missing automationConsent");
+    }
     const launchOpts: Parameters<typeof chromium.launch>[0] = { headless: opts.headless ?? true };
     if (opts.channel) launchOpts.channel = opts.channel;
     if (opts.executablePath) launchOpts.executablePath = opts.executablePath;
     const browser = await chromium.launch(launchOpts);
-    const context = await browser.newContext();
-    const page = await context.newPage();
+    try {
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      const page = await context.newPage();
 
-    page.on("response", (r) => {
-      try {
-        opts.recorder.recordNetwork(r.request().method(), r.url(), r.status());
-      } catch {
-        /* response already gone */
-      }
-    });
-    page.on("console", (m) => opts.recorder.recordConsole(m.type(), m.text()));
+      page.on("response", (r) => {
+        try {
+          opts.recorder.recordNetwork(r.request().method(), r.url(), r.status());
+        } catch {
+          /* response already gone */
+        }
+      });
+      page.on("console", (m) => opts.recorder.recordConsole(m.type(), m.text()));
 
-    const pacer = new Pacer(opts.pacing, opts.rng, opts.sleep);
-    return new BrowserDriver(browser, context, page, opts, pacer);
+      const pacer = new Pacer(opts.pacing, opts.rng, opts.sleep);
+      const driver = new BrowserDriver(browser, context, page, opts, pacer);
+      await context.routeWebSocket("**/*", async (socket) => {
+        const address = socket.url().replace(/^ws(s?):/, "http$1:");
+        if (
+          !driver.violation &&
+          localTest(opts.scope) &&
+          driver.inScope(address) &&
+          driver.inScope(page.url())
+        ) {
+          socket.connectToServer();
+          return;
+        }
+        driver.blockNetwork("WebSocket disabled");
+        await socket.close();
+      });
+      await context.route("**/*", async (route) => {
+        let url = route.request().url();
+        try {
+          if (driver.violation) return await route.abort();
+          if (!driver.inScope(url)) {
+            driver.blockNetwork("Request outside scope");
+            return await route.abort();
+          }
+          // Playwright does not route subsequent hops of an HTTP redirect.
+          for (let hop = 0; ; hop++) {
+            const response = await route.fetch({ maxRedirects: 0, ...(hop ? { url } : {}) });
+            try {
+              if (![301, 302, 303, 307, 308].includes(response.status())) {
+                return await route.fulfill({ response });
+              }
+              const location = response.headers().location;
+              const next = location && new URL(location, url).href;
+              if (
+                !localTest(opts.scope) ||
+                !next ||
+                !driver.inScope(next) ||
+                hop >= 5 ||
+                !["GET", "HEAD"].includes(route.request().method())
+              ) {
+                driver.blockNetwork("Redirect disabled");
+                return await route.abort();
+              }
+              url = next;
+            } finally {
+              await response.dispose();
+            }
+          }
+        } catch {
+          if (!page.isClosed()) driver.blockNetwork("Request failed");
+          await route.abort().catch(() => undefined);
+        }
+      });
+      page.on("framenavigated", (frame) => {
+        if (!driver.inScope(frame.url())) driver.blockNetwork("Navigation outside scope");
+      });
+      return driver;
+    } catch (error) {
+      await browser.close();
+      throw error;
+    }
   }
 
   useProfile(profile: SelectorProfile): void {
@@ -91,7 +189,16 @@ export class BrowserDriver {
   }
 
   private inScope(url: string): boolean {
-    return this.opts.scope.some((prefix) => url.startsWith(prefix));
+    return inScope(this.opts.scope, url);
+  }
+
+  private blockNetwork(reason: string): void {
+    this.violation = new Error(reason);
+    try {
+      this.opts.audit(reason);
+    } catch {
+      this.violation = new Error("Cannot write audit");
+    }
   }
 
   /** Serialize one action: pace, gate, run, record. */
@@ -118,9 +225,39 @@ export class BrowserDriver {
     opts: ActOpts,
     fn: () => Promise<T>,
   ): Promise<T> {
-    const risk: ActionRisk = opts.risk ?? defaultRisk(action);
-
-    if (isGated(risk)) {
+    const local = localTest(this.opts.scope);
+    const localEdit =
+      local &&
+      ["type", "clear", "select"].includes(action) &&
+      !this.opts.requireFor.includes("modify");
+    const risk =
+      opts.risk === "destructive" || opts.risk === "changing"
+        ? opts.risk
+        : localEdit
+          ? "read"
+          : defaultRisk(action);
+    const check = () => {
+      const denied =
+        this.violation ??
+        (!this.opts.allowedActions.includes(action)
+          ? new Error("Action denied: " + action)
+          : action === "screenshot" && !local
+            ? new Error("Screenshots disabled")
+            : action === "goto"
+              ? !this.inScope(value ?? "")
+                ? new ScopeError("target")
+                : undefined
+              : !this.inScope(this.page.url())
+                ? new ScopeError("current page")
+                : undefined);
+      if (denied) {
+        this.opts.recorder.recordAction({ type: action, element, result: "blocked", risk });
+        this.opts.audit(denied.message);
+        throw denied;
+      }
+    };
+    check();
+    if (isGated(risk) || this.opts.requireFor.includes("read")) {
       const decision = await this.opts.gate.request({
         action,
         element,
@@ -134,9 +271,11 @@ export class BrowserDriver {
     }
 
     await this.pacer.beforeAction(action);
+    check();
     const start = Date.now();
     try {
       const result = await fn();
+      if (this.violation) throw this.violation;
       this.opts.recorder.recordAction({
         type: action,
         element,
@@ -166,7 +305,6 @@ export class BrowserDriver {
   }
 
   goto(url: string, opts: ActOpts = {}): Promise<void> {
-    if (!this.inScope(url)) throw new ScopeError(url);
     return this.run("goto", undefined, url, { risk: "read", ...opts }, async () => {
       await this.page.goto(url, { waitUntil: this.waitFor() });
     });
@@ -254,7 +392,12 @@ export class BrowserDriver {
 
   screenshot(path: string, opts: ActOpts = {}): Promise<void> {
     return this.run("screenshot", undefined, path, { risk: "read", ...opts }, async () => {
-      await this.page.screenshot({ path });
+      await this.page.screenshot({
+        path,
+        mask: [
+          this.page.locator("input, textarea, select, [contenteditable], [data-sensitive], iframe"),
+        ],
+      });
       this.opts.recorder.addScreenshot(path);
     });
   }
@@ -264,15 +407,25 @@ export class BrowserDriver {
     return this.page.url();
   }
 
-  /** Does a profile element resolve on the current page? Read-only; not traced. */
+  /** Check the element under the readText policy. */
   async exists(element: string): Promise<boolean> {
-    return (await this.requireResolver().locator(element).count()) > 0;
+    return this.run(
+      "readText",
+      element,
+      undefined,
+      {},
+      async () => (await this.requireResolver().locator(element).count()) > 0,
+    );
   }
 
   async close(): Promise<void> {
     await this.queue.catch(() => undefined);
-    await this.context.close();
-    await this.browser.close();
+    try {
+      await this.context.close();
+    } finally {
+      await this.browser.close();
+    }
+    if (this.violation) throw this.violation;
   }
 }
 
@@ -284,6 +437,7 @@ export class BrowserDriver {
 export async function launchDriver(opts: DriverOptions): Promise<BrowserDriver> {
   const envChannel = process.env.HYDRA_BROWSER_CHANNEL;
   const envExec = process.env.HYDRA_BROWSER_EXECUTABLE;
+  if (!opts.automationConsent) return BrowserDriver.launch(opts);
   if (envExec) return BrowserDriver.launch({ ...opts, executablePath: envExec });
   if (envChannel) return BrowserDriver.launch({ ...opts, channel: envChannel });
   try {

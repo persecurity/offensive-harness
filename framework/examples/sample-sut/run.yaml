@@ -50,7 +50,7 @@ behavior:
   pacing: { mode: human, minDelayMs: 200, maxDelayMs: 600, readingPauseMs: 400 }
   approvals:
     channel: cli
-    requireFor: [submit, send, post, create, modify, delete, cancel, pay, publish, overwrite]
+    requireFor: [submit, send, post, create, delete, cancel, pay, publish, overwrite]
     autoApprove: []
 
 outputs: { dir: ./runs, formats: [jsonl, md] }

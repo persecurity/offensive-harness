@@ -14,9 +14,6 @@ const READ_ACTIONS: ReadonlySet<DriverAction> = new Set([
   "waitFor",
   "hover",
   "scroll",
-  "type",
-  "clear",
-  "select",
 ]);
 
 export function defaultRisk(action: DriverAction): ActionRisk {

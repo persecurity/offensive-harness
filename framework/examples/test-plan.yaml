@@ -1,0 +1,14 @@
+runId: qa-demo
+nodes:
+  - id: root
+    requirement: Review the local test application.
+  - id: privacy
+    parentId: root
+    requirement: Protect personal data.
+  - id: masking
+    parentId: privacy
+    requirement: Mask private fields in the report.
+  - id: report
+    parentId: root
+    requirement: Verify the report before release.
+    dependsOn: [masking]

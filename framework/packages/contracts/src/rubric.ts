@@ -11,6 +11,7 @@ export const RubricCriterion = z.object({
   text: z.string(),
   weight: z.number().positive().default(1),
   /** Optional human-readable check hint for the LLM judge. */
+  checkIndexes: z.array(z.number().int().nonnegative()).min(1).optional(),
   check: z.string().optional(),
 });
 export type RubricCriterion = z.infer<typeof RubricCriterion>;

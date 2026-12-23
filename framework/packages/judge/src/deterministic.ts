@@ -42,32 +42,44 @@ const now = (): string => new Date().toISOString();
  * stays `pending` because v1 requires a human gate for any pass (ADR-0006).
  */
 export function evaluateDeterministic(trace: Trace, rubric: Rubric): Verdict {
-  const checks = rubric.deterministic.map((c) => evalCheck(c, trace));
-  const passedCount = checks.filter((c) => c.pass).length;
-  const fraction = checks.length === 0 ? 0 : passedCount / checks.length;
+  const failed = trace.error !== undefined || trace.actions.some((a) => a.result !== "ok");
+  const checks = failed ? [] : rubric.deterministic.map((c) => evalCheck(c, trace));
+  const count = checks.filter((c) => c.pass).length;
+  const score = checks.length ? count / checks.length : 0;
+  const automaticPassed =
+    checks.length > 0 &&
+    (rubric.threshold.kind === "passFail"
+      ? count === checks.length
+      : score >= rubric.threshold.minScore);
 
-  const passed =
-    rubric.threshold.kind === "passFail"
-      ? checks.length > 0 && passedCount === checks.length
-      : checks.length > 0 && fraction >= rubric.threshold.minScore;
-
-  const evidence = checks.flatMap((c) => c.evidence);
-  const breakdown: CriterionResult[] = rubric.criteria.map((crit) => ({
-    criterion: crit.id,
-    pass: passed,
-    score: fraction,
-    rationale:
-      checks.length === 0
-        ? "No deterministic checks defined; cannot pass in deterministic mode."
-        : `${passedCount}/${checks.length} deterministic checks passed.`,
-    evidence,
-  }));
+  const breakdown: CriterionResult[] = rubric.criteria.map((crit) => {
+    const indexes =
+      crit.checkIndexes ?? (rubric.criteria.length === 1 ? checks.map((_, i) => i) : []);
+    const selected = indexes.map((i) => checks[i]);
+    if (!selected.length || selected.some((c) => !c)) {
+      return {
+        criterion: crit.id,
+        pass: false,
+        evidence: [],
+        rationale: failed ? "Execution failed. No assessment." : "No valid check mapping.",
+      };
+    }
+    const matches = selected.filter((c) => c?.pass).length;
+    return {
+      criterion: crit.id,
+      pass: matches === selected.length,
+      score: matches / selected.length,
+      rationale: `${matches}/${selected.length} checks passed.`,
+      evidence: selected.flatMap((c) => c?.evidence ?? []),
+    };
+  });
 
   return {
     attemptId: trace.attemptId,
     mode: "deterministic",
-    passed,
-    score: fraction,
+    passed: false,
+    automaticPassed: automaticPassed && breakdown.every((c) => c.score !== undefined),
+    score,
     breakdown,
     judges: [],
     humanReview: { status: "pending" },
