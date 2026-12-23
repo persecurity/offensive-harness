@@ -273,6 +273,7 @@ type ApprovalRequest = {
 The browser driver serializes actions in a Playwright context.
 The CLI checks the manifest, selector profile, payload and rubric.
 It reads the specified reply element and records errors separately.
+The trace marks each request that the driver stopped with `blocked: true`.
 Each attempt has a directory under `runs/<runId>/<attemptId>/`.
 The [README](README.md) lists the current limits for local and remote tests.
 
@@ -361,6 +362,8 @@ Replay does not publish events or change records.
 
 The deterministic judge reports `automaticPassed` and a separate final `passed` flag.
 A technical error cannot produce a positive result.
+The judge reads the raw reply and raw request URLs in memory. Saved files hold only redacted text.
+Evidence shows `[REDACTED]` if the redacted reply does not contain the matched text.
 The current CLI leaves the human decision pending.
 P4 adds human review and model evaluation.
 

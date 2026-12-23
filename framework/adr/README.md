@@ -15,3 +15,4 @@ One file per decision. Format: Context / Decision / Consequences.
 | [0009](0009-secrets-env-mit.md) | Secrets from env; MIT; spec-first | Accepted |
 | [0010](0010-p1-execution-core-conventions.md) | P1 execution-core conventions | Accepted |
 | [0011](0011-test-tree.md) | Local requirement state and event history | Accepted |
+| [0012](0012-judge-raw-input.md) | Raw judge input in memory | Accepted |

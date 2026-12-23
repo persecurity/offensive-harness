@@ -19,6 +19,8 @@ export const NetworkRecord = z.object({
   method: z.string(),
   url: z.string(),
   status: z.number().int().optional(),
+  /** The driver stopped this request. It never reached the network. */
+  blocked: z.boolean().optional(),
 });
 export type NetworkRecord = z.infer<typeof NetworkRecord>;
 

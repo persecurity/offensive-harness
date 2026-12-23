@@ -173,7 +173,7 @@ export async function runCommand(
   }
   attempt.finishedAt = new Date().toISOString();
   const trace = recorder.finalize();
-  const verdict = evaluateDeterministic(trace, rubric);
+  const verdict = evaluateDeterministic(trace, rubric, recorder.rawForJudge());
 
   writeRunArtifacts(dir, {
     attempt,

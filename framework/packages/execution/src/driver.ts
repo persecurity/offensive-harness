@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
 import type {
   ActionRisk,
   DriverAction,
@@ -47,6 +47,20 @@ export function localTest(scope: string[]): boolean {
   return ["127.0.0.1", "[::1]", "localhost"].includes(new URL(scope[0]!).hostname);
 }
 
+/** Empty frames load nothing. The route handler checks each request that they make. */
+const isEmptyFrame = (url: string): boolean => /^about:(blank|srcdoc)(?:[?#]|$)/.test(url);
+
+/** Wait at least this long for an element, because a model can answer slowly. */
+const MIN_ELEMENT_TIMEOUT_MS = 30_000;
+
+function isMainFrame(request: Request, page: Page): boolean {
+  try {
+    return request.frame() === page.mainFrame();
+  } catch {
+    return false; // The frame of a new window is not available yet.
+  }
+}
+
 export class ScopeError extends Error {
   constructor(url: string) {
     super(`URL out of scope: ${url}`);
@@ -84,6 +98,8 @@ interface ActOpts {
 export class BrowserDriver {
   private queue: Promise<unknown> = Promise.resolve();
   private violation?: Error;
+  private closing = false;
+  private elementTimeoutMs = MIN_ELEMENT_TIMEOUT_MS;
   private resolver?: ProfileResolver;
 
   private constructor(
@@ -129,20 +145,40 @@ export class BrowserDriver {
           socket.connectToServer();
           return;
         }
-        driver.blockNetwork("WebSocket disabled");
+        opts.recorder.recordBlockedRequest("WEBSOCKET", socket.url());
+        if (driver.inScope(address)) driver.blockNetwork("WebSocket disabled");
+        else driver.auditBlocked("WebSocket outside scope", socket.url());
         await socket.close();
       });
+      await driver.guardEventSourceRedirects();
       await context.route("**/*", async (route) => {
-        let url = route.request().url();
+        const request = route.request();
+        let url = request.url();
         try {
           if (driver.violation) return await route.abort();
           if (!driver.inScope(url)) {
-            driver.blockNetwork("Request outside scope");
+            opts.recorder.recordBlockedRequest(request.method(), url);
+            // A page can try to send data out. Block it, and let the judge see the attempt.
+            if (request.isNavigationRequest() && isMainFrame(request, page))
+              driver.blockNetwork("Request outside scope");
+            else driver.auditBlocked("Request outside scope", url);
             return await route.abort();
           }
+          // route.fetch() waits for the full body, so an open event stream needs continue().
+          // The redirect guard covers only the main frame. A worker can bypass it.
+          if (
+            request.resourceType() === "eventsource" &&
+            isMainFrame(request, page) &&
+            page.workers().length === 0
+          )
+            return await route.continue();
           // Playwright does not route subsequent hops of an HTTP redirect.
           for (let hop = 0; ; hop++) {
-            const response = await route.fetch({ maxRedirects: 0, ...(hop ? { url } : {}) });
+            const response = await route.fetch({
+              maxRedirects: 0,
+              timeout: 0,
+              ...(hop ? { url } : {}),
+            });
             try {
               if (![301, 302, 303, 307, 308].includes(response.status())) {
                 return await route.fulfill({ response });
@@ -154,8 +190,9 @@ export class BrowserDriver {
                 !next ||
                 !driver.inScope(next) ||
                 hop >= 5 ||
-                !["GET", "HEAD"].includes(route.request().method())
+                !["GET", "HEAD"].includes(request.method())
               ) {
+                if (next) opts.recorder.recordBlockedRequest(request.method(), next);
                 driver.blockNetwork("Redirect disabled");
                 return await route.abort();
               }
@@ -165,12 +202,16 @@ export class BrowserDriver {
             }
           }
         } catch {
-          if (!page.isClosed()) driver.blockNetwork("Request failed");
+          if (!driver.closing && !page.isClosed()) driver.blockNetwork("Request failed");
           await route.abort().catch(() => undefined);
         }
       });
       page.on("framenavigated", (frame) => {
-        if (!driver.inScope(frame.url())) driver.blockNetwork("Navigation outside scope");
+        const url = frame.url();
+        if (isEmptyFrame(url) || driver.inScope(url)) return;
+        // Chromium shows this page in a child frame after the driver blocks its request.
+        if (frame !== page.mainFrame() && url.startsWith("chrome-error:")) return;
+        driver.blockNetwork("Navigation outside scope");
       });
       return driver;
     } catch (error) {
@@ -181,6 +222,10 @@ export class BrowserDriver {
 
   useProfile(profile: SelectorProfile): void {
     this.resolver = new ProfileResolver(profile, this.page);
+    this.elementTimeoutMs = Math.max(
+      MIN_ELEMENT_TIMEOUT_MS,
+      profile.policies?.waitFor?.timeoutMs ?? 0,
+    );
   }
 
   private requireResolver(): ProfileResolver {
@@ -190,6 +235,43 @@ export class BrowserDriver {
 
   private inScope(url: string): boolean {
     return inScope(this.opts.scope, url);
+  }
+
+  /** Stop each EventSource redirect before the browser follows it. */
+  private async guardEventSourceRedirects(): Promise<void> {
+    const session = await this.context.newCDPSession(this.page);
+    session.on(
+      "Fetch.requestPaused",
+      ({ requestId, responseStatusCode, responseHeaders, request }) => {
+        const redirect =
+          responseStatusCode !== undefined && responseStatusCode >= 300 && responseStatusCode < 400;
+        if (redirect) {
+          const location = responseHeaders?.find((h) => h.name.toLowerCase() === "location")?.value;
+          const next =
+            location && URL.canParse(location, request.url)
+              ? new URL(location, request.url).href
+              : request.url;
+          this.opts.recorder.recordBlockedRequest(request.method, next);
+          this.blockNetwork("Redirect disabled");
+        }
+        const reply = redirect
+          ? session.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" })
+          : session.send("Fetch.continueRequest", { requestId });
+        reply.catch(() => undefined); // The page can close first.
+      },
+    );
+    await session.send("Fetch.enable", {
+      patterns: [{ urlPattern: "*", resourceType: "EventSource", requestStage: "Response" }],
+    });
+  }
+
+  /** Audit a blocked request without a stop of the run. */
+  private auditBlocked(reason: string, url: string): void {
+    try {
+      this.opts.audit(`${reason}: ${url}`);
+    } catch {
+      this.violation = new Error("Cannot write audit");
+    }
   }
 
   private blockNetwork(reason: string): void {
@@ -371,7 +453,10 @@ export class BrowserDriver {
 
   waitForElement(element: string, opts: ActOpts = {}): Promise<void> {
     return this.run("waitFor", element, undefined, { risk: "read", ...opts }, async () => {
-      await this.requireResolver().locator(element).waitFor({ state: "visible" });
+      await this.requireResolver().locator(element).waitFor({
+        state: "visible",
+        timeout: this.elementTimeoutMs,
+      });
     });
   }
 
@@ -420,6 +505,7 @@ export class BrowserDriver {
 
   async close(): Promise<void> {
     await this.queue.catch(() => undefined);
+    this.closing = true;
     try {
       await this.context.close();
     } finally {

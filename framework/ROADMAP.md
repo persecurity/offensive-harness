@@ -92,5 +92,7 @@ The report test waits for the masking test to pass.
 2. Run `pnpm lint`.
 3. Run `pnpm test`.
 4. Run `pnpm schema:export`.
+5. Run `node packages/execution/test/scope.browser.mjs` after a build.
+6. Run `node packages/execution/test/pages.browser.mjs` after a build.
 
 Each new phase requires regression tests, an updated specification and decision records for architecture changes.

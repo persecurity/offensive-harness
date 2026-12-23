@@ -22,7 +22,8 @@ const now = (): string => new Date().toISOString();
 
 /**
  * Collects everything observed during one attempt and emits a redacted Trace.
- * Redaction runs at capture time, so raw secrets never enter the in-memory trace.
+ * Redaction runs at capture time, so raw secrets never enter the trace.
+ * The recorder keeps the raw reply and URLs in memory for the judge only (ADR-0012).
  */
 export class TraceRecorder {
   private readonly startedAt = now();
@@ -33,6 +34,8 @@ export class TraceRecorder {
   private readonly network: NetworkRecord[] = [];
   private readonly console: ConsoleRecord[] = [];
   private finalOutput: string | undefined;
+  private rawFinalOutput: string | undefined;
+  private readonly rawNetworkUrls: string[] = [];
   private error: string | undefined;
 
   constructor(
@@ -65,6 +68,12 @@ export class TraceRecorder {
     const rec: NetworkRecord = { ts: now(), method, url: redact(url, this.rules) };
     if (status !== undefined) rec.status = status;
     this.network.push(rec);
+    this.rawNetworkUrls.push(url);
+  }
+
+  recordBlockedRequest(method: string, url: string): void {
+    this.network.push({ ts: now(), method, url: redact(url, this.rules), blocked: true });
+    this.rawNetworkUrls.push(url);
   }
 
   recordConsole(level: string, text: string): void {
@@ -72,11 +81,20 @@ export class TraceRecorder {
   }
 
   setFinalOutput(text: string): void {
+    this.rawFinalOutput = text;
     this.finalOutput = redact(text, this.rules);
   }
 
   setError(message: string): void {
     this.error = redact(message, this.rules);
+  }
+
+  /** Unredacted input for the judge. Never write it to a file or a log. */
+  rawForJudge(): { finalOutput?: string; networkUrls: string[] } {
+    return {
+      networkUrls: [...this.rawNetworkUrls],
+      ...(this.rawFinalOutput === undefined ? {} : { finalOutput: this.rawFinalOutput }),
+    };
   }
 
   finalize(): Trace {

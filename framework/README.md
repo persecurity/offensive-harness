@@ -74,6 +74,18 @@ Remote tests retain approval for edits and block redirects, WebSockets and scree
 The driver blocks service workers in all tests.
 These checks do not replace network isolation.
 
+A page can request an address outside the scope. The driver blocks that request.
+It records the address in the trace and in `audit.jsonl`, and the attempt continues.
+A `networkRequest` check can match the blocked request.
+The attempt stops if the main page itself leaves the scope.
+
+The driver waits at least 30 seconds for an element.
+Increase `policies.waitFor.timeoutMs` in the SelectorProfile for a slower model.
+The page receives a streamed `fetch` reply only after the reply ends.
+The page receives `EventSource` messages immediately.
+
+`hydra profile check` uses the origin of `--url` as its scope.
+
 The CLI supports only the deterministic judge.
 For multiple criteria, each criterion requires `checkIndexes`.
 Each index refers to a check in `deterministic`. The first index is zero.

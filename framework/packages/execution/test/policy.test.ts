@@ -4,6 +4,7 @@ import { BrowserDriver, inScope, type DriverOptions } from "../src/driver.js";
 import { TraceRecorder } from "../src/trace.js";
 
 vi.mock("playwright", () => ({ chromium: { launch: vi.fn() } }));
+const mainFrame = {};
 const scope = ["https://example.test/app/"];
 it.each([
   ["https://EXAMPLE.test:443/app/ok", true],
@@ -16,10 +17,19 @@ it.each([
 ])("checks scope for %s", (url, expected) => expect(inScope(scope, url as string)).toBe(expected));
 
 async function setup(extra: Partial<DriverOptions> = {}) {
-  const page = { url: vi.fn(() => scope[0]), on: vi.fn(), goto: vi.fn(), screenshot: vi.fn() };
+  const page = {
+    url: vi.fn(() => scope[0]),
+    on: vi.fn(),
+    goto: vi.fn(),
+    screenshot: vi.fn(),
+    isClosed: () => false,
+    mainFrame: () => mainFrame,
+    workers: vi.fn((): object[] => []),
+  };
   let handler!: (r: Route) => Promise<void>;
   const context = {
     newPage: async () => page,
+    newCDPSession: async () => ({ on: vi.fn(), send: vi.fn() }),
     routeWebSocket: vi.fn(),
     route: async (_: string, h: typeof handler) => {
       handler = h;
@@ -74,21 +84,84 @@ it("respects required read approval and rejects risk downgrades", async () => {
   await expect(normal.driver.click("button", { risk: "read" })).rejects.toThrow(/Approval denied/);
 });
 
-it.each([true, false])("blocks redirects and external requests, redirect=%s", async (redirect) => {
-  const { handler, audit, driver } = await setup();
-  const route = {
-    request: () => ({ url: () => (redirect ? scope[0] : "https://other.test/") }),
-    fetch: vi.fn(async () => ({ status: () => 302, headers: () => ({}), dispose: vi.fn() })),
-    abort: vi.fn(),
+function makeRoute(url: string, request: object, status = 302) {
+  return {
+    request: () => ({
+      url: () => url,
+      method: () => "GET",
+      resourceType: () => "image",
+      isNavigationRequest: () => false,
+      frame: () => mainFrame,
+      ...request,
+    }),
+    fetch: vi.fn(async () => ({
+      status: () => status,
+      headers: () => ({ location: "https://other.test/?d=1" }),
+      dispose: vi.fn(),
+    })),
+    abort: vi.fn(async () => undefined),
+    continue: vi.fn(),
     fulfill: vi.fn(),
   };
+}
+
+it("stops the run on a redirect", async () => {
+  const { handler, audit, driver, recorder } = await setup();
+  const route = makeRoute(scope[0]!, {});
   await handler(route as never);
-  expect(route.fetch).toHaveBeenCalledTimes(redirect ? 1 : 0);
-  if (redirect) expect(route.fetch).toHaveBeenCalledWith({ maxRedirects: 0 });
+  expect(route.fetch).toHaveBeenCalledWith({ maxRedirects: 0, timeout: 0 });
   expect(route.fulfill).not.toHaveBeenCalled();
   expect(route.abort).toHaveBeenCalledOnce();
   expect(audit).toHaveBeenCalledOnce();
-  await expect(driver.close()).rejects.toThrow();
+  expect(recorder.finalize().network[0]).toMatchObject({
+    url: "https://other.test/?d=1",
+    blocked: true,
+  });
+  await expect(driver.close()).rejects.toThrow("Redirect disabled");
+});
+
+it.each([true, false])(
+  "blocks and records external requests, navigation=%s",
+  async (navigation) => {
+    const { handler, audit, driver, recorder } = await setup();
+    const route = makeRoute("https://other.test/?d=1", { isNavigationRequest: () => navigation });
+    await handler(route as never);
+    expect(route.fetch).not.toHaveBeenCalled();
+    expect(route.continue).not.toHaveBeenCalled();
+    expect(route.abort).toHaveBeenCalledOnce();
+    expect(audit).toHaveBeenCalledOnce();
+    expect(recorder.finalize().network).toMatchObject([
+      { method: "GET", url: "https://other.test/?d=1", blocked: true },
+    ]);
+    if (navigation) await expect(driver.close()).rejects.toThrow("outside scope");
+    else await driver.close();
+  },
+);
+
+it("passes an event stream only when the redirect guard covers it", async () => {
+  const { handler, page } = await setup();
+  const request = { resourceType: () => "eventsource" };
+  const direct = makeRoute(scope[0]!, request, 200);
+  await handler(direct as never);
+  expect(direct.continue).toHaveBeenCalledOnce();
+  page.workers.mockReturnValue([{}]);
+  const worker = makeRoute(scope[0]!, request, 200);
+  await handler(worker as never);
+  expect(worker.continue).not.toHaveBeenCalled();
+  expect(worker.fetch).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["about:blank", true],
+  ["about:srcdoc", true],
+  ["https://example.test/app/x", true],
+  ["https://other.test/", false],
+])("checks the frame URL %s", async (url, allowed) => {
+  const { driver, page } = await setup();
+  const listener = page.on.mock.calls.find(([name]) => name === "framenavigated")![1];
+  listener({ url: () => url });
+  if (allowed) await driver.close();
+  else await expect(driver.close()).rejects.toThrow("Navigation outside scope");
 });
 
 it("closes the browser after a context failure", async () => {

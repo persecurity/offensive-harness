@@ -52,7 +52,8 @@ export async function profileCheck(opts: ProfileCheckOptions): Promise<ProfileCh
       allowedActions: ["goto", "readText"],
       requireFor: [],
       audit: (reason) => console.error(reason),
-      scope: [opts.url],
+      // The page can load files from any path of its own origin.
+      scope: [new URL(opts.url).origin + "/"],
       pacing: { mode: "aggressive", minDelayMs: 0, maxDelayMs: 0, readingPauseMs: 0 },
       gate: new DenyAllGate(),
       recorder,

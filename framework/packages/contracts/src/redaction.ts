@@ -7,11 +7,30 @@ export const RedactionRule = z.object({
 });
 export type RedactionRule = z.infer<typeof RedactionRule>;
 
+const SECRET_NAME = "secret[_-]?(?:access[_-]?)?key|secret|token|password|passwd|api[_-]?key";
+const QUOTE = "(?:\\\\?[\"']|&quot;)";
+/** The first branch keeps redaction stable when it runs on redacted text again. */
+const SECRET_VALUE = [
+  "\\[REDACTED\\]",
+  '"(?:\\\\.|[^"\\\\])*"',
+  "'(?:\\\\.|[^'\\\\])*'",
+  '\\\\"[^"]*"',
+  "&quot;.*?&quot;",
+  "\\S+",
+].join("|");
+
 /** Applied to every captured string (responses, DOM text, network bodies, logs). */
 export const DEFAULT_REDACTION_RULES: RedactionRule[] = [
   { name: "bearer", pattern: "\\bbearer\\s+[A-Za-z0-9._~+/=-]{8,}", replace: "Bearer [REDACTED]" },
   { name: "prefixed-key", pattern: "\\b(sk|pk|rk|sbsvc)_[A-Za-z0-9_-]{8,}", replace: "[REDACTED]" },
-  { name: "keyed-secret", pattern: "\\b(secret|token|password|passwd|api[_-]?key)\\b\\s*[:=]\\s*\\S+", replace: "$1=[REDACTED]" },
+  // The digit keeps ordinary words such as "sk-learn-example-package" readable.
+  { name: "hyphen-key", pattern: "\\bsk-(?=[A-Za-z_-]*\\d)[A-Za-z0-9_-]{16,}", replace: "[REDACTED]" },
+  // No left boundary: names such as access_token and OPENROUTER_API_KEY must match.
+  {
+    name: "keyed-secret",
+    pattern: `(${SECRET_NAME})\\b(${QUOTE}?\\s*[:=]\\s*)(?:${SECRET_VALUE})`,
+    replace: "$1$2[REDACTED]",
+  },
 ];
 
 export function redact(text: string, rules: RedactionRule[] = DEFAULT_REDACTION_RULES): string {
