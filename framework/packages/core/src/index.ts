@@ -52,31 +52,13 @@ export class TreeStore {
     this.db = new DatabaseSync(path, { readOnly: options.readOnly ?? false });
     try {
       this.db.exec("PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;");
-      const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
-      if (version !== 0 && version !== 1 && version !== 2)
-        throw Error("Unsupported tree database version");
-      const app = this.db.prepare("PRAGMA application_id").get()?.application_id;
-      if (version !== 0 && app !== APPLICATION_ID) throw Error("Not a HYDRA database");
+      const version = this.transaction(() => this.schemaVersion(), false);
       if (version === 0) {
-        if (
-          options.readOnly ||
-          app !== 0 ||
-          this.db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()
-        )
-          throw Error("Expected an empty database or a HYDRA database");
-        this.db.exec(`
-       BEGIN IMMEDIATE;
-       CREATE TABLE IF NOT EXISTS tree_state (
-          run TEXT PRIMARY KEY, revision INTEGER NOT NULL, snapshot TEXT NOT NULL
-       ) STRICT;
-       CREATE TABLE IF NOT EXISTS tree_events (
-          run TEXT NOT NULL REFERENCES tree_state(run), revision INTEGER NOT NULL,
-          event TEXT NOT NULL, PRIMARY KEY(run,revision)
-       ) STRICT;
-       PRAGMA application_id=${APPLICATION_ID};
-       PRAGMA user_version=1;
-       COMMIT;
-     `);
+        if (options.readOnly) throw Error("Expected an empty database or a HYDRA database");
+        // Another process can create the schema before this one gets the lock.
+        this.transaction(() => {
+          if (this.schemaVersion() === 0) this.createSchema();
+        });
       }
       if (!options.readOnly && version !== 2) migrate(this.db);
       this.files = new Files(path === ":memory:" ? "" : realpathSync(path) + ".evidence");
@@ -84,6 +66,31 @@ export class TreeStore {
       this.db.close();
       throw err;
     }
+  }
+
+  private schemaVersion() {
+    const version = this.db.prepare("PRAGMA user_version").get()?.user_version;
+    if (version !== 0 && version !== 1 && version !== 2)
+      throw Error("Unsupported tree database version");
+    const app = this.db.prepare("PRAGMA application_id").get()?.application_id;
+    if (version !== 0 && app !== APPLICATION_ID) throw Error("Not a HYDRA database");
+    if (version === 0 && (app !== 0 || this.db.prepare("SELECT 1 FROM sqlite_schema").get()))
+      throw Error("Expected an empty database or a HYDRA database");
+    return version;
+  }
+
+  private createSchema() {
+    this.db.exec(`
+       CREATE TABLE tree_state (
+          run TEXT PRIMARY KEY, revision INTEGER NOT NULL, snapshot TEXT NOT NULL
+       ) STRICT;
+       CREATE TABLE tree_events (
+          run TEXT NOT NULL REFERENCES tree_state(run), revision INTEGER NOT NULL,
+          event TEXT NOT NULL, PRIMARY KEY(run,revision)
+       ) STRICT;
+       PRAGMA application_id=${APPLICATION_ID};
+       PRAGMA user_version=1;
+     `);
   }
 
   close() {
@@ -195,7 +202,8 @@ export class TreeStore {
               )
             )
               throw Error("Unrelated evidence");
-            verify(set, (hash) => this.files.read(hash));
+            // An inconclusive decision must stay possible after the loss of a file.
+            if (event.data.status !== "inconclusive") verify(set, (hash) => this.files.read(hash));
           }
         }
         if (files && event.type === "EvidenceLinked") {
@@ -224,12 +232,16 @@ export class TreeStore {
     const node = tree.nodes.find((n) => n.id === nodeId);
     const { set, files } = parseEvidence(input, nodeId, (node?.evidenceVersion ?? 0) + 1, pointers);
     if (set.runId !== runId) throw Error("Unrelated run");
-    const previous = sets(this.db, runId)
-      .filter((s) => s.nodeId === nodeId)
-      .at(-1);
+    const linked = sets(this.db, runId).filter((s) => s.nodeId === nodeId);
+    if (node?.attemptId !== set.attemptId && linked.some((s) => s.attemptId === set.attemptId))
+      throw Error("Attempt has ended");
+    const previous = linked.at(-1);
     if (previous && sameSelection(previous, set)) {
-      if (node?.attemptId !== set.attemptId) throw Error("Attempt has ended");
-      verify(previous, (hash) => this.files.read(hash));
+      this.transaction(() => {
+        if (this.load(runId).revision !== revision) throw Error("Stale revision");
+        this.files.publish(files); // Restore missing files.
+        verify(previous, (hash) => this.files.read(hash));
+      });
       return tree;
     }
     const next = linkEvidence(tree, set);

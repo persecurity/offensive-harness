@@ -4,6 +4,9 @@ import { EvidenceSet, Pointer, PublicId, Trace, redact, type Observation } from 
 export const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8");
 
+/** A Playwright call log can contain typed text and the current value of a field. */
+const dropCallLog = (text: string) => text.replace(/Call log:[\s\S]*/, "Call log: [REDACTED]");
+
 export function sanitizeTrace(input: unknown): Trace {
   const trace = Trace.parse(input);
   PublicId.parse(trace.runId);
@@ -12,9 +15,17 @@ export function sanitizeTrace(input: unknown): Trace {
   delete trace.video;
   for (const action of trace.actions) {
     delete action.screenshot;
-    if (action.type === "screenshot" || action.type === "type" || action.type === "upload")
+    if (action.type === "screenshot" || action.type === "type" || action.type === "upload") {
       action.value = "[REDACTED]";
+      if (action.error) {
+        // The runner copies the action error to the trace error.
+        trace.error = trace.error?.replaceAll(action.error, "[REDACTED]");
+        action.error = "[REDACTED]";
+      }
+    }
+    if (action.error) action.error = dropCallLog(action.error);
   }
+  if (trace.error) trace.error = dropCallLog(trace.error);
   for (const snapshot of trace.snapshots) snapshot.html = "[REDACTED]";
   for (const call of trace.toolCalls) {
     if (call.args !== undefined) call.args = "[REDACTED]";

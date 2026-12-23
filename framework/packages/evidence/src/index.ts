@@ -45,6 +45,8 @@ export function indexEvent(db: DB, event: TreeEvent) {
 }
 
 export function sets(db: DB, run?: string): EvidenceSet[] {
+  // A read-only connection does not migrate schema 1, which has no evidence.
+  if (db.prepare("PRAGMA user_version").get()?.user_version === 1) return [];
   const sql = `SELECT e.run,e.event,i.attempt,i.trace_digest,i.leaf,i.version
  FROM tree_events e LEFT JOIN evidence_index i USING(run,revision)
  WHERE (json_extract(e.event,'$.type')='EvidenceLinked' OR i.version IS NOT NULL)`;

@@ -57,3 +57,27 @@ it("redacts structured text and omits unsafe inputs", () => {
     true,
   );
 });
+it("removes typed text from action errors and the trace error", () => {
+  const log = (text: string) =>
+    `locator.fill: Timeout 1500ms exceeded.\nCall log:\n  - locator resolved to <input value="${text}"/>\n    - fill("${text}")\n`;
+  const failed = { risk: "read", ts, result: "error" };
+  const upload = "ENOENT: private/file.txt";
+  const { set, files } = parseEvidence(
+    {
+      ...input,
+      error: [log("private"), upload, "Request failed"].join("\n"),
+      actions: [
+        { ...failed, type: "type", value: "private", error: log("private") },
+        { ...failed, type: "upload", value: "private/file.txt", error: upload },
+        { ...failed, type: "click", error: log("private") },
+      ],
+    },
+    "test",
+    1,
+  );
+  for (const bytes of files.values()) expect(bytes.toString()).not.toContain("private");
+  const stored = JSON.parse(files.get(set.traceDigest)!.toString());
+  expect(stored.error).toContain("Request failed");
+  expect(stored.actions[2].error).toContain("Timeout 1500ms exceeded.");
+  expect(parseEvidence(stored, "test", 1).set).toEqual(set);
+});

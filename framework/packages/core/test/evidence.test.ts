@@ -306,3 +306,115 @@ it("refuses a restored archive containing unrelated files or a truncated event l
     restored.close();
   }
 });
+
+function restart(revision: number) {
+  for (const status of ["error", "ready", "running"])
+    store.update("qa", revision++, { nodeId: "x", status });
+  return revision;
+}
+it("rejects evidence from an ended attempt for every selection", () => {
+  submit();
+  const revision = restart(4);
+  for (const pointers of [undefined, ["/finalOutput"]])
+    expect(() => store.importEvidence("qa", "x", revision, trace, pointers)).toThrow(/ended/);
+  const next = store.importEvidence("qa", "x", revision, { ...trace, attemptId: "b" });
+  expect(next.nodes[1]).toMatchObject({ attemptId: "b", evidenceVersion: 2 });
+  expect(() => store.importEvidence("qa", "x", revision + 1, trace, ["/finalOutput"])).toThrow(
+    /ended/,
+  );
+});
+it("permits only an inconclusive decision after the evidence disappears", () => {
+  store.update("qa", 4, submit());
+  rmSync(join(root, store.evidence("qa")[0]!.traceDigest));
+  const decision = { nodeId: "x", reviewer: "alice", attemptId: "a", evidenceVersion: 1 };
+  for (const status of ["passed", "failed"])
+    expect(() => store.update("qa", 5, { ...decision, status })).toThrow();
+  expect(() =>
+    store.update("qa", 5, { ...decision, status: "inconclusive", evidenceVersion: 2 }),
+  ).toThrow(/current attempt/);
+  const tree = store.update("qa", 5, { ...decision, status: "inconclusive" });
+  expect(store.resume("qa")).toEqual(tree);
+  expect(store.update("qa", 6, { nodeId: "x", status: "ready" }).nodes[1]!.status).toBe("ready");
+});
+it("restores a missing file from a repeated import", () => {
+  const change = submit();
+  const { traceDigest, records } = store.evidence("qa")[0]!;
+  for (const hash of [traceDigest, records[0]!.evidence.digest]) {
+    rmSync(join(root, hash));
+    expect(() => store.verifyEvidence("qa")).toThrow();
+    expect(store.importEvidence("qa", "x", 4, trace).revision).toBe(4);
+    expect(store.verifyEvidence("qa").verifiedVersions).toBe(1);
+  }
+  expect(store.update("qa", 4, change).revision).toBe(5);
+});
+
+/** Create a schema 1 database with one leaf that waits for review. */
+function legacyDatabase(file: string) {
+  const db = new DatabaseSync(file);
+  const tree = store.load("qa");
+  Object.assign(tree.nodes[1]!, { evidence: ["old"], status: "awaiting_review" });
+  tree.revision = 4;
+  db.exec(
+    "PRAGMA application_id=0x48594452; PRAGMA user_version=1; CREATE TABLE tree_state(run TEXT PRIMARY KEY,revision INTEGER,snapshot TEXT); CREATE TABLE tree_events(run TEXT,revision INTEGER,event TEXT,PRIMARY KEY(run,revision));",
+  );
+  db.prepare("INSERT INTO tree_state VALUES(?,?,?)").run("qa", 4, JSON.stringify(tree));
+  const data = { nodeId: "x", status: "awaiting_review", from: "running", evidence: ["old"] };
+  const last = { runId: "qa", id: "legacy", revision: 4, type: "TestStatusChanged", ts, data };
+  for (const event of [...store.history("qa"), last])
+    db.prepare("INSERT INTO tree_events VALUES(?,?,?)").run(
+      "qa",
+      event.revision,
+      JSON.stringify(event),
+    );
+  db.close();
+}
+it("reads evidence commands from a schema 1 database without a migration", () => {
+  const file = join(dir, "readonly.db");
+  legacyDatabase(file);
+  const reader = new TreeStore(file, { readOnly: true });
+  try {
+    expect(reader.evidence("qa")).toEqual([]);
+    expect(reader.verifyEvidence("qa").verifiedVersions).toBe(0);
+    expect(() => reader.readEvidence("qa", "old")).toThrow(/Unknown evidence ID/);
+    expect(reader.exportEvidence("qa")).toMatchObject({ revision: 4, files: {} });
+  } finally {
+    reader.close();
+  }
+});
+it("permits an inconclusive decision for a legacy review without a trace", () => {
+  const file = join(dir, "legacy.db");
+  legacyDatabase(file);
+  const upgraded = new TreeStore(file);
+  try {
+    const decision = { nodeId: "x", reviewer: "alice" };
+    expect(() => upgraded.update("qa", 4, { ...decision, status: "passed" })).toThrow();
+    const tree = upgraded.update("qa", 4, { ...decision, status: "inconclusive" });
+    expect(upgraded.resume("qa")).toEqual(tree);
+  } finally {
+    upgraded.close();
+  }
+});
+it("keeps schema 2 when another process creates the database first", () => {
+  const file = join(dir, "race.db");
+  const exec = DatabaseSync.prototype.exec;
+  let raced = false;
+  const spy = vi.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (
+    this: InstanceType<typeof DatabaseSync>,
+    sql: string,
+  ) {
+    if (!raced && sql.includes("BEGIN IMMEDIATE")) {
+      raced = true;
+      new TreeStore(file).close();
+    }
+    return exec.call(this, sql);
+  });
+  try {
+    new TreeStore(file).close();
+  } finally {
+    spy.mockRestore();
+  }
+  expect(raced).toBe(true);
+  const reopened = new TreeStore(file);
+  expect(reopened.create(plan).revision).toBe(1);
+  reopened.close();
+});

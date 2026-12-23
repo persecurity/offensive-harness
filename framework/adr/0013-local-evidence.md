@@ -18,6 +18,7 @@ Each trace identifies a run and an attempt. The first import binds that pair to 
 An operator selects source locations by JSON Pointer. The parser accepts complete records or the final output and error fields.
 It never reads paths from a trace. P3 accepts JSON evidence only.
 The parser omits media references and masks unstructured tool arguments, tool results and snapshot HTML.
+It also masks typed text in action errors and in the trace error.
 A redaction marker means the original value remains unavailable. It never proves a raw match.
 
 A source reference identifies an exact location in the preserved trace.
@@ -28,9 +29,13 @@ Each immutable set records the run, leaf, attempt, version, trace digest, trace 
 A change replaces the current selection. Each leaf starts at version 1.
 An identical selection has no effect.
 A submission must name the current attempt, version and complete set of IDs.
-The core verifies bytes under the SQLite write lock before submission and review.
-A P2 pending review requires a verified link before a new decision.
+The core verifies bytes under the SQLite write lock before submission and before a `passed` or `failed` decision.
+A P2 pending review requires a verified link before these decisions.
 P4 will handle renewed reviews of completed leaves.
+
+An `inconclusive` decision does not require the files. Thus, a lost file cannot block a retest.
+A repeated import of the current selection restores missing files.
+An import cannot link an ended attempt again.
 
 The writer publishes complete files before it commits the index, checkpoint and event.
 Import, restore and cleanup share a SQLite write lock.

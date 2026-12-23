@@ -16,6 +16,15 @@ export function checkReview(tree: TestTree, change: TestChange) {
       throw Error("Unexpected review fields");
     return;
   }
+  // A legacy review without a trace can only end as inconclusive.
+  if (
+    change.status === "inconclusive" &&
+    node &&
+    !node.attemptId &&
+    change.attemptId === undefined &&
+    change.evidenceVersion === undefined
+  )
+    return;
   if (
     !node?.attemptId ||
     change.attemptId !== node.attemptId ||

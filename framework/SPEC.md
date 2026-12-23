@@ -346,7 +346,7 @@ The audit log for browser actions remains separate.
 The core uses a dedicated SQLite file with schema version 2.
 The first writable connection migrates schema 1 in one transaction.
 It creates `evidence_index` and an attempt index. It leaves snapshots and events unchanged.
-A read-only connection can inspect a P2 tree before migration.
+A read-only connection can inspect a P2 tree before migration. It reports no evidence sets.
 Back up the closed database before migration. Keep the adjacent `.evidence` directory with a P3 database.
 `tree_state` holds the latest snapshot per run.
 `tree_events` holds one event per run and revision.
@@ -454,6 +454,7 @@ Each observation ID covers the source reference. The evidence ID covers the obse
 
 P3 stores JSON only. The parser drops screenshot and video references.
 It masks tool arguments, tool results, snapshot HTML and selected action values.
+It masks the errors of `type` and `upload` actions. It removes Playwright call logs from all action errors and the trace error.
 It applies the trace redaction rules to all strings.
 An observation with a redaction marker has `redacted: true`.
 The original match can remain unknown. A marker cannot confirm the exact text that the judge saw.
@@ -482,7 +483,8 @@ Tree replay remains independent of file access. A separate integrity check verif
 Each leaf has an independent `evidenceVersion` within its run.
 The tree revision still protects concurrent tree updates.
 A change to the set of evidence links creates a new immutable version.
-A repeated import of the same links leaves the version unchanged.
+A repeated import of the same links leaves the version unchanged. It restores missing files.
+An import cannot link an ended attempt again.
 The store preserves previous versions and their attempt IDs.
 
 Before submission, the core resolves every evidence ID for the selected run, leaf and attempt.
@@ -493,7 +495,8 @@ P2 history retains its original IDs. Legacy IDs require a verified link before a
 A pending legacy leaf accepts a verified import. Its earlier event retains the legacy IDs.
 For submission, `TestChange` requires `attemptId`, `evidenceVersion` and all linked IDs in `evidence`.
 For a decision, supply the same attempt and version plus the reviewer ID. Omit the evidence array.
-The core verifies the files again before it commits the decision.
+The core verifies the files again before it commits a `passed` or `failed` decision.
+An `inconclusive` decision does not require the files. For a legacy review without a link, omit the attempt and version.
 The tree revision protects the whole run. The evidence version belongs to a single leaf.
 
 ### 12.4 Local archive and retention
