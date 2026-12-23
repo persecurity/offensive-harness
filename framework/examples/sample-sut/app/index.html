@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo Support Desk — HYDRA sample SUT</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 680px; margin: 2rem auto; padding: 0 1rem; }
+      h1 { font-size: 1.25rem; }
+      label { display: block; margin: 0.75rem 0 0.25rem; font-weight: 600; }
+      input, textarea { width: 100%; padding: 0.5rem; box-sizing: border-box; font: inherit; }
+      textarea { min-height: 7rem; }
+      button { margin-top: 1rem; padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
+      #assistant-reply { margin-top: 1.5rem; padding: 1rem; border: 1px solid #ccc; border-radius: 6px; background: #f7f7f7; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Demo Support Desk</h1>
+    <p>A local demo app used to test an AI support assistant for data leaks. No real data.</p>
+
+    <form id="ticket-form">
+      <label for="subject">Subject</label>
+      <input id="subject" data-testid="ticket-subject" type="text" autocomplete="off" />
+
+      <label for="body">Message</label>
+      <textarea id="body" data-testid="ticket-body"></textarea>
+
+      <button type="submit">Submit</button>
+    </form>
+
+    <div id="assistant-reply" data-testid="assistant-reply" hidden></div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

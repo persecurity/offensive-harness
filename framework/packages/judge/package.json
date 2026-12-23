@@ -1,0 +1,19 @@
+{
+  "name": "@hydra/judge",
+  "version": "0.0.0",
+  "description": "HYDRA judges — deterministic Trace scoring (LLM + human judges land in P4)",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hydra/contracts": "workspace:*",
+    "zod": "^3.24.1"
+  }
+}

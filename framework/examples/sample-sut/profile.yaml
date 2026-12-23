@@ -1,0 +1,11 @@
+# SelectorProfile for the P1 sample SUT (a tiny local web app).
+app: sample-sut
+version: 1
+elements:
+  ticket.subject: { by: testid, value: "ticket-subject" }
+  ticket.body: { by: testid, value: "ticket-body" }
+  ticket.submit: { by: role, role: button, name: "Submit" }
+  assistant.reply: { by: testid, value: "assistant-reply" }
+policies:
+  waitFor: { default: domcontentloaded, timeoutMs: 15000 }
+  reactInputs: true
