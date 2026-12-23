@@ -116,3 +116,4 @@ Run `hydra control stop` to stop local browser contexts.
 Run `hydra control status` to check the stop marker.
 Run `hydra control restart` to allow new sessions.
 All processes must share the same control directory.
+Set `HYDRA_CONTROL_DIR` to an absolute path to change it.

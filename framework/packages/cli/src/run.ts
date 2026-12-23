@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolve, join } from "node:path";
-import type { Attempt } from "@hydra/contracts";
+import { PublicId, type Attempt } from "@hydra/contracts";
 import {
   AttestedOperatorGate,
   BrowserDriver,
@@ -24,6 +24,8 @@ import { serveDir, type StaticServer } from "./static-server.js";
 export interface RunOptions {
   manifest: string;
   payload?: string;
+  /** Attempt ID, such as the ID that a retest reserved. The default is a random ID. */
+  attemptId?: string;
   /** Serve this local directory at the target URL's port for the run. */
   serve?: string;
   approveAll?: boolean;
@@ -59,7 +61,7 @@ export async function runCommand(
   const rubric = loadRubric(resolveRef(opts.manifest, rubricRef));
 
   const runId = manifest.runId ?? shortId("run");
-  const attemptId = shortId("att");
+  const attemptId = opts.attemptId === undefined ? shortId("att") : PublicId.parse(opts.attemptId);
   const targetUrl = manifest.target.url;
 
   // Optionally host a local app for the target.

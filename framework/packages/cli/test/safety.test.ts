@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
 import { loadManifest, launchDriver } from "@hydra/execution";
+import { TreeStore } from "@hydra/core";
 import { runCommand } from "../src/run.js";
 import { serveDir } from "../src/static-server.js";
 import { appendAudit, createAttemptDir } from "../src/output.js";
@@ -171,3 +172,48 @@ it.each(["read", "close", "none"])(
     );
   },
 );
+
+it("runs a reserved attempt ID that a retest can import", async () => {
+  const { root, config, save } = fixture();
+  config.runId = "qa";
+  vi.mocked(launchDriver).mockResolvedValue({
+    useProfile: vi.fn(),
+    goto: vi.fn(),
+    type: vi.fn(),
+    click: vi.fn(),
+    waitForElement: vi.fn(),
+    readText: async () => "local",
+    screenshot: vi.fn(),
+    close: vi.fn(),
+  } as never);
+  const options = save();
+  const run = async (attemptId: string) => {
+    const { dir } = await runCommand({ ...options, attemptId });
+    return read(dir, "trace.jsonl");
+  };
+  const store = new TreeStore(join(root, "test.db"));
+  try {
+    store.create({ runId: "qa", nodes: [{ id: "n", requirement: "test" }] });
+    store.update("qa", 1, { nodeId: "n", status: "ready" });
+    store.update("qa", 2, { nodeId: "n", status: "running" });
+    const ref = { nodeId: "n", attemptId: "attempt-1", evidenceVersion: 1 };
+    const { evidence } = store.importEvidence("qa", "n", 3, await run("attempt-1")).nodes[0]!;
+    store.update("qa", 4, { ...ref, status: "awaiting_review", evidence });
+    store.update("qa", 5, { ...ref, status: "inconclusive", reviewer: "alice" });
+    store.recordReview("qa", 6, {
+      ...ref,
+      kind: "retest",
+      attemptId: "attempt-2",
+      previousAttemptId: "attempt-1",
+      scenarioVersion: "s1",
+      rubricVersion: "r1",
+      configurationId: "c1",
+    });
+    const next = store.importEvidence("qa", "n", 7, await run("attempt-2"));
+    expect(next.nodes[0]).toMatchObject({ attemptId: "attempt-2", evidenceVersion: 2 });
+  } finally {
+    store.close();
+  }
+  await expect(run("attempt-2")).rejects.toThrow(/EEXIST/);
+  await expect(run("../bad")).rejects.toThrow();
+});

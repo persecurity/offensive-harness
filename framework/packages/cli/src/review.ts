@@ -5,6 +5,18 @@ import { TreeStore } from "@hydra/core";
 import { AssessmentRequest, OpenRouterClient } from "@hydra/judge";
 import { TestChange, Verdict } from "@hydra/contracts";
 
+/** Keep the receipt of a paid call, even if other processes change the tree. */
+function saveReceipt(store: TreeStore, runId: string, receipt: unknown) {
+  for (let retry = 0; ; retry++) {
+    const { revision } = store.load(runId);
+    try {
+      return store.recordReview(runId, revision, receipt);
+    } catch (error) {
+      if (retry === 9 || store.load(runId).revision === revision) throw error;
+    }
+  }
+}
+
 export async function reviewCommand(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
@@ -61,15 +73,15 @@ export async function reviewCommand(args: string[]) {
         request,
         view.observations.map((r) => ({ id: r.evidence.id, content: r.content })),
       );
-      // Keep the usage receipt if the operator changed the tree during the call.
       try {
         return store.recordReview(runId, revision, assessment);
       } catch (error) {
-        const latest = store.load(runId);
-        if (latest.revision === revision) throw error;
+        const reason =
+          store.load(runId).revision === revision
+            ? `Assessment not saved: ${error instanceof Error ? error.message : String(error)}`
+            : "Tree changed during assessment";
         const receipt = { ...assessment, kind: "usage", sourceRevision: revision, outcome: null };
-        const tree = store.recordReview(runId, latest.revision, receipt);
-        return { tree, assessmentDiscarded: true, reason: "Tree changed during assessment" };
+        return { tree: saveReceipt(store, runId, receipt), assessmentDiscarded: true, reason };
       }
     }
     if (

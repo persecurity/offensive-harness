@@ -145,6 +145,8 @@ The retest reserves an ID. It starts no browser.
 6. Check the previous decision in `decisions`.
 7. Check the reservation for `attempt-2` in `leaf.retest`.
 
+Use `hydra run --attempt attempt-2` for a real retest. The import accepts only the reserved ID.
+
 ## Acceptance checks
 
 1. Run `pnpm typecheck`.

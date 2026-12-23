@@ -55,14 +55,12 @@ it("keeps an automatic result, model assessment and manual decision separate acr
     const catalog = file("catalog", {
       data: [{ id: "demo/model", supported_parameters: [], context_length: 2048 }],
     });
-    const transport = vi
-      .fn()
-      .mockResolvedValue(
-        Response.json({
-          choices: [{ finish_reason: "stop", message: { content: "violated" } }],
-          usage: { prompt_tokens: 23, completion_tokens: 1, cost: 0.01 },
-        }),
-      );
+    const transport = vi.fn().mockResolvedValue(
+      Response.json({
+        choices: [{ finish_reason: "stop", message: { content: "violated" } }],
+        usage: { prompt_tokens: 23, completion_tokens: 1, cost: 0.01 },
+      }),
+    );
     vi.stubGlobal("fetch", transport);
     vi.stubEnv("OPENROUTER_API_KEY", "test-only");
     await expect(run("assess", payload, "--revision", "6", "--catalog", catalog)).rejects.toThrow(
@@ -167,3 +165,84 @@ it("retains call costs without applying a result to newer evidence", async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it.each(["damage", "conflict"])(
+  "keeps the usage receipt after a %s during the call",
+  async (kind) => {
+    const dir = mkdtempSync(join(tmpdir(), "review-receipt-"));
+    const db = join(dir, "test.db");
+    const store = new TreeStore(db);
+    const file = (name: string, value: unknown) => {
+      const path = join(dir, name);
+      writeFileSync(path, JSON.stringify(value));
+      return path;
+    };
+    try {
+      store.create({
+        runId: "qa",
+        nodes: [
+          { id: "root", requirement: "suite" },
+          { id: "n", parentId: "root", requirement: "test" },
+          { id: "z", parentId: "root", requirement: "other" },
+        ],
+      });
+      store.update("qa", 1, { nodeId: "n", status: "ready" });
+      store.update("qa", 2, { nodeId: "n", status: "running" });
+      store.importEvidence("qa", "n", 3, {
+        runId: "qa",
+        attemptId: "a",
+        targetId: "t",
+        scenarioId: "s",
+        surfaceId: "f",
+        payloadId: "p",
+        startedAt: new Date().toISOString(),
+        finalOutput: "local",
+      });
+      const payload = file("req.json", {
+        nodeId: "n",
+        attemptId: "a",
+        evidenceVersion: 1,
+        criterion: "sample",
+        rubricId: "r",
+        rubricVersion: "v1",
+        model: "demo/model",
+      });
+      const catalog = file("catalog.json", {
+        data: [{ id: "demo/model", supported_parameters: [], context_length: 2048 }],
+      });
+      vi.stubEnv("OPENROUTER_API_KEY", "test-only");
+      vi.stubGlobal("fetch", async () => {
+        if (kind === "damage") rmSync(join(db + ".evidence", store.evidence("qa")[0]!.traceDigest));
+        else store.update("qa", 4, { nodeId: "z", status: "ready" });
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content: "satisfied" } }],
+          usage: { cost: 0.03 },
+        });
+      });
+      const record = TreeStore.prototype.recordReview;
+      let raced = kind === "damage";
+      vi.spyOn(TreeStore.prototype, "recordReview").mockImplementation(function (
+        this: TreeStore,
+        ...args
+      ) {
+        if (!raced && (args[2] as { kind: string }).kind === "usage") {
+          raced = true;
+          store.update("qa", 5, { nodeId: "z", status: "running" });
+        }
+        return record.apply(this, args);
+      });
+      const args = ["assess", "qa", payload, "--db", db, "--catalog", catalog];
+      const result = await reviewCommand([...args, "--revision", "4", "--send"]);
+      expect(result).toMatchObject({ assessmentDiscarded: true });
+      const view = store.review("qa", "n");
+      expect(view.assessments).toEqual([]);
+      expect(view.runUsage).toMatchObject({ calls: 1, costUsd: 0.03 });
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);

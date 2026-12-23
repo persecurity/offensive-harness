@@ -438,6 +438,7 @@ It accepts a reviewed leaf or a running leaf with evidence.
 The `retest` command requires a completed assessment and a fresh attempt ID.
 It checks dependencies, reserves the ID and moves the leaf to `running`.
 The previous evidence version remains the sequence number until the new import.
+Use `hydra run --attempt <id>` to run the attempt with the reserved ID. The manifest must set the `runId` of the tree.
 The next import must match the reservation. It increments the version.
 Replay and restore apply the same rules without browser access.
 
@@ -570,7 +571,7 @@ The client records input and output tokens, context bytes, evidence bytes, laten
 Unknown usage or cost stays unknown. Each retry has its own record. Run totals include retries.
 The client retries HTTP 429 responses at most twice. It respects Retry-After and stops when the delay exceeds 30 seconds.
 The adapter uses the [OpenRouter API format](https://openrouter.ai/docs/api_reference/overview).
-A revision conflict discards the assessment and records usage for the original version.
+A revision conflict or a failed evidence check discards the assessment. The client still records usage for the original version.
 The client stores receipts after the call. A process interruption can prevent that write.
 Telemetry excludes prompts and response text. The review shows totals for all recorded calls in the run.
 The assessment record links the call to its structured verdict and evidence references.
@@ -594,9 +595,9 @@ The assessment record links the call to its structured verdict and evidence refe
 ### 15.1 Local browser control
 
 The default control directory is `~/.hydra`. Processes can share a private directory through `HYDRA_CONTROL_DIR`.
-All cooperating processes must use the same directory.
+All cooperating processes must use the same directory. The path must be absolute.
 The stop command writes a persistent marker. Drivers check it before actions and poll every 100 ms.
-Each process closes its own contexts. The CLI reports the marker state without waiting for acknowledgements from other processes.
+Each process closes its own contexts and audits the stop once. The CLI reports the marker state without waiting for acknowledgements from other processes.
 A restart permits new drivers. It never reactivates an earlier driver.
 The stop cannot undo a completed action or cancel a separate provider call.
 

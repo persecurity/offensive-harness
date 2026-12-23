@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 function directory() {
-  return resolve(process.env.HYDRA_CONTROL_DIR || join(homedir(), ".hydra"));
+  const root = process.env.HYDRA_CONTROL_DIR || join(homedir(), ".hydra");
+  // A relative path gives a different marker to each working directory.
+  if (!isAbsolute(root)) throw Error("HYDRA_CONTROL_DIR must be an absolute path");
+  return root;
 }
 const active = new Map<SessionGuard, () => Promise<void>>();
 

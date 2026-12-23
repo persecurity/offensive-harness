@@ -232,3 +232,52 @@ it("stops all contexts, rejects queued actions and keeps old drivers stopped aft
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Run a test with a private control directory. `stop` acts like another process. */
+async function withControl(test: (stop: () => void) => Promise<void>) {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "hydra-control-"));
+  vi.stubEnv("HYDRA_CONTROL_DIR", dir);
+  try {
+    await test(() => writeFileSync(join(dir, "browser-state"), "stopped"));
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+it("records a finished action once when a stop occurs in the reading pause", () =>
+  withControl(async (stop) => {
+    const { driver, recorder, page } = await setup({
+      pacing: { mode: "human", minDelayMs: 0, maxDelayMs: 0, readingPauseMs: 3000 },
+      sleep: async () => stop(),
+    });
+    await expect(driver.goto(scope[0]!)).rejects.toThrow(/Global browser stop/);
+    expect(page.goto).toHaveBeenCalledOnce();
+    expect(recorder.finalize().actions).toMatchObject([{ type: "goto", result: "ok" }]);
+    await expect(driver.close()).rejects.toThrow(/Global browser stop/);
+  }));
+
+it("audits a stop once when close finds it before the timer", () =>
+  withControl(async (stop) => {
+    const { driver, audit, context } = await setup();
+    stop();
+    await expect(driver.close()).rejects.toThrow(/Global browser stop/);
+    await expect(driver.close()).rejects.toThrow(/Global browser stop/);
+    expect(audit.mock.calls).toEqual([["Global browser stop"]]);
+    expect(context.close).toHaveBeenCalledOnce();
+  }));
+
+it("rejects a relative control directory", async () => {
+  const { browserControl } = await import("../src/stop.js");
+  vi.stubEnv("HYDRA_CONTROL_DIR", "relative-control");
+  try {
+    for (const command of ["status", "restart", "stop"] as const)
+      await expect(browserControl(command)).rejects.toThrow(/absolute/);
+    await expect(setup()).rejects.toThrow(/absolute/);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

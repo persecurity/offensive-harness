@@ -101,6 +101,7 @@ export class BrowserDriver {
   private violation?: Error;
   private closing = false;
   private shutdown?: Promise<void>;
+  private stopAudited = false;
   private elementTimeoutMs = MIN_ELEMENT_TIMEOUT_MS;
   private resolver?: ProfileResolver;
 
@@ -364,8 +365,9 @@ export class BrowserDriver {
     await this.pacer.beforeAction(action);
     check();
     const start = Date.now();
+    let result: T;
     try {
-      const result = await fn();
+      result = await fn();
       this.guard.assertRunning();
       if (this.violation) throw this.violation;
       this.opts.recorder.recordAction({
@@ -376,9 +378,6 @@ export class BrowserDriver {
         risk,
         durationMs: Date.now() - start,
       });
-      await this.pacer.afterAction(action);
-      this.guard.assertRunning();
-      return result;
     } catch (err) {
       this.opts.recorder.recordAction({
         type: action,
@@ -391,6 +390,10 @@ export class BrowserDriver {
       });
       throw err;
     }
+    // A stop in this pause must not record the finished action again.
+    await this.pacer.afterAction(action);
+    this.guard.assertRunning();
+    return result;
   }
 
   private waitFor(): "load" | "domcontentloaded" | "networkidle" {
@@ -514,10 +517,14 @@ export class BrowserDriver {
     );
   }
 
+  /** Audit a global stop once and close the browser. */
   private async halt() {
     this.violation ??= new Error("Global browser stop");
     try {
-      this.opts.audit("Global browser stop");
+      if (!this.stopAudited) {
+        this.stopAudited = true;
+        this.opts.audit("Global browser stop");
+      }
     } finally {
       await this.dispose();
     }
@@ -537,9 +544,10 @@ export class BrowserDriver {
 
   async close(): Promise<void> {
     if (!this.guard.blocked) await this.queue;
-    await this.dispose();
+    // This call can find the stop before the timer does.
+    if (!this.guard.blocked) await this.dispose();
+    if (this.guard.blocked) await this.halt();
     if (this.violation) throw this.violation;
-    this.guard.assertRunning();
   }
 }
 

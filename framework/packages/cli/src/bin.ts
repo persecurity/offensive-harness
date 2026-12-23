@@ -21,11 +21,12 @@ Usage:
   hydra tree history <runId> --db <file> [--after <n>]
   hydra profile check <profile.yaml> --url <url> [--serve <dir>] [--headed]
   hydra run --manifest <run.yaml> --payload <payload.yaml> [--serve <dir>]
-            [--approve-all] [--operator <name>] [--headed]
+            [--attempt <id>] [--approve-all] [--operator <name>] [--headed]
             [--submit <element>] [--output <element>]
 
 Notes:
   --serve hosts a local directory at the target URL's port (for the sample app).
+  --attempt sets the attempt ID. Use the ID that a retest reserved.
   --approve-all approves gated (changing/destructive) actions under an attested
   operator; without it, those actions are denied (deny-if-unsure).
 `;
@@ -93,6 +94,7 @@ async function main(argv: string[]): Promise<number> {
       options: {
         manifest: { type: "string" },
         payload: { type: "string" },
+        attempt: { type: "string" },
         serve: { type: "string" },
         "approve-all": { type: "boolean", default: false },
         operator: { type: "string" },
@@ -109,6 +111,7 @@ async function main(argv: string[]): Promise<number> {
     const res = await runCommand({
       manifest: values.manifest,
       ...(values.payload ? { payload: values.payload } : {}),
+      ...(values.attempt !== undefined ? { attemptId: values.attempt } : {}),
       ...(values.serve ? { serve: values.serve } : {}),
       approveAll: values["approve-all"],
       ...(values.operator ? { operator: values.operator } : {}),
