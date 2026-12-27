@@ -1,8 +1,8 @@
 # HYDRA — Technical specification
 
-Version 0.4 · Single machine · MIT · P4
+Version 0.5 · Single machine · MIT · P5
 
-P4 is the current implementation. Sections marked P5 or later describe planned work.
+P5 is the current implementation. Sections marked P6 or later describe planned work.
 
 ## 1. Overview
 
@@ -15,8 +15,8 @@ The browser runner records individual attempts separately.
 
 Use HYDRA only for systems you own or have written permission to test.
 The operator controls scope, actions and approvals.
-P4 supports local project records and one browser attempt per run command.
-Distributed execution, automatic scheduling and remote workers remain outside P4.
+P5 supports local project records and one browser attempt per run command.
+Distributed execution, automatic scheduling and remote workers remain outside P5.
 
 ### 1.2 Design principles
 
@@ -79,7 +79,10 @@ flowchart LR
   Core --> EvidenceStore
   Evaluation --> Review
   Review --> Operator
-  SQLite -. P5 .-> Search
+  SQLite --> Memory
+  EvidenceStore --> Memory
+  Memory --> Typesense
+  Memory --> Neo4j
   Reasoning -. P6 .-> Operator
   Generation -. P6 .-> Operator
 ```
@@ -105,7 +108,7 @@ The trace and tree must share a run ID. Import never starts a browser or a model
 | Schemas | zod → JSON Schema export; single source of truth in `contracts` |
 | Model routing | OpenRouter via a thin `LlmClient` interface |
 | Operational state | SQLite via `node:sqlite` |
-| Text memory | TypeSense |
+| Text memory | Typesense |
 | Graph memory | Neo4j |
 | Judges | deterministic DSL · LLM (OpenRouter; **default judge model = DeepSeek V4.1 Flash**) · human UI (mandatory pass-gate v1) · ensemble |
 | Secrets | environment variables only |
@@ -447,9 +450,8 @@ Replay and restore apply the same rules without browser access.
 SQLite stores the current tree and its history.
 The file system holds traces, reports and screenshots.
 P3 links observations to preserved JSON records.
-P5 will add TypeSense for document search and Neo4j for relationships.
-Both indexes must support reconstruction from the source records.
-The proposed graph links a requirement to a case, attempt, observation, evidence, verdict and reviewer.
+P5 adds two optional local indexes. [ADR-0015](adr/0015-local-search.md) defines their scope.
+SQLite and the evidence files remain the source of truth.
 
 ### 12.1 Local evidence store (P3)
 
@@ -535,6 +537,35 @@ Restore replays the history and reconstructs every reference from the preserved 
 It rejects altered content, extra files and existing run IDs.
 Restore only trusted archives. The archive has no author signature.
 The commands process an archive in memory. Keep the archive size within available memory.
+
+### 12.5 Local indexes (P5)
+
+The CLI opens SQLite for read access. It checks the checkpoint against event replay.
+It verifies the metadata and files for every historical evidence version before each operation.
+The project ID and run ID define the scope. A fingerprint covers the scope, revision and projected records.
+Independent databases with the same run ID need different project IDs.
+
+Typesense stores one `SearchDocument` per observation and evidence version.
+The document ID includes the scope, leaf, version and observation ID.
+The JSON Pointer and trace digest identify the source.
+Search covers redacted requirements, identifiers, observation kinds and pointers.
+The default filter selects the current attempt and version for each leaf.
+A retest reservation removes the previous attempt from default results.
+Search includes pending evidence. A search result does not imply a human decision.
+
+Neo4j links each leaf to attempts and each attempt to evidence versions.
+Versions link to observations and their evidence. A retest links to the previous attempt.
+Each `IndexedReview` records a decision ID, revision, time, outcome, leaf, attempt and version.
+A different attempt or evidence version marks the decision as stale.
+The `unlinked` count covers legacy decisions without a complete reference.
+Neither index stores trace bodies, screenshots, reviewer identities or notes.
+
+Typesense checks each import result and the document count before it switches the alias.
+Neo4j replaces one scope in a transaction. The services commit independently.
+A failed command can leave one service current. Check each service before a retry.
+Lookups reject a missing or stale index. The CLI compares returned records with the source.
+A change to the source revision during a lookup or rebuild causes an error.
+A rebuild requires no schema migration. Archives exclude both indexes.
 
 ## 13. Local artifact hosting (future extension)
 
@@ -660,6 +691,20 @@ Each file identifies `nodeId`, `attemptId` and `evidenceVersion`, except for a l
 3. Run `hydra control restart` to permit new sessions.
 The [roadmap](ROADMAP.md) includes a local example.
 
+### 17.3 Index commands
+
+```text
+hydra memory preview <runId> --db <file> --project <id>
+hydra memory status|rebuild <runId> --db <file> --project <id> [--target typesense|neo4j|both]
+hydra memory search <runId> <query> --db <file> --project <id> [--history] [--page <n>]
+hydra memory reviews <runId> [leaf] --db <file> --project <id>
+```
+
+The preview shows counts and a fingerprint without a service connection.
+The default target includes both services. Each service reports `missing`, `stale`, `current` or `error`.
+Search returns up to 50 records per page. Page numbers start at 1.
+The `--history` option includes earlier versions. The reviews command returns all linked decisions in revision order.
+
 ## 18. Configuration & secrets
 
 - **All secrets from environment** (`OPENROUTER_API_KEY`, target-app credentials, SMTP creds).
@@ -677,7 +722,8 @@ The [roadmap](ROADMAP.md) includes a local example.
 | `@hydra/core` | SQLite transactions, checkpoints, event bus and replay |
 | `@hydra/execution` | Policy checks, Playwright and trace capture |
 | `@hydra/judge` | Deterministic assessment and optional OpenRouter evaluation |
-| `@hydra/cli` | Browser, tree, evidence, review and control commands |
+| `@hydra/cli` | Browser, tree, evidence, review, index and control commands |
+| `@hydra/memory` | Verified projections, Typesense search and Neo4j review history |
 | `@hydra/parsing` | Redaction, source selection and observation identity |
 | `@hydra/evidence` | Artifact storage, metadata index, verification and retention |
 
@@ -696,6 +742,7 @@ It forces a failed append and terminates a child process during an open transact
 The CLI tests use temporary databases and synthetic data.
 P3 tests cover migration, interrupted publication, duplicate content, historical references, corrupt files and archive restore.
 P4 tests cover evidence quality, conflicts, review history, retests, model telemetry and provider errors.
+P5 tests cover stable IDs, restore, retests, partial imports, graph rollback and project isolation.
 The provider tests use synthetic responses. CI runs three local browser tests, including a separate stop process.
 
 ## 22. Decisions

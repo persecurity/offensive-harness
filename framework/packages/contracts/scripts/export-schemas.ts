@@ -30,6 +30,8 @@ const schemas: Record<string, unknown> = {
   ReviewNotes: C.ReviewNotes,
   ModelCall: C.ModelCall,
   Assessment: C.Assessment,
+  SearchDocument: C.SearchDocument,
+  IndexedReview: C.IndexedReview,
 };
 
 const outDir = resolve(process.cwd(), "schemas");

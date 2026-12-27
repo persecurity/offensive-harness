@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "test:memory": "bash scripts/test-memory.sh",
     "schema:export": "pnpm --filter @hydra/contracts schema:export"
   },
   "devDependencies": {

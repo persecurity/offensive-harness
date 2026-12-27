@@ -1,6 +1,6 @@
 # HYDRA roadmap
 
-P4 adds local review, retests and browser control. P5 will add search indexes.
+P4 adds local review, retests and browser control. P5 adds local search and review history.
 The [specification](SPEC.md) defines module boundaries and the state machine.
 
 ## Phases
@@ -13,8 +13,8 @@ The [specification](SPEC.md) defines module boundaries and the state machine.
 | P2 | Implemented | TestTree, state machine, SQLite, checkpoints and event bus | Recovery verifies the committed tree after a process interruption. |
 | P3 | Implemented | Parsing and a local evidence store | Each observation resolves to a verified source record after restore. |
 | P4 | Implemented | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
-| P5 | Next | TypeSense and Neo4j | Both indexes support reconstruction from source records. |
-| P6 | Planned | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
+| P5 | Implemented | Typesense and Neo4j | Both indexes support reconstruction from source records. |
+| P6 | Next | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
 | P7 | Planned | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
 
 ## P2 deliverables
@@ -74,12 +74,20 @@ The review CLI retains individual decisions and model receipts in the event hist
 Tests use synthetic model responses. A live provider call requires explicit consent.
 The global stop applies to local browser processes that share a control directory.
 
-## P5 through P7
+## P5 deliverables
 
 | ID | Deliverable | Acceptance check |
 |---|---|---|
-| T5.1 | TypeSense index | A rebuild preserves observation IDs and source pointers. |
+| T5.1 | Typesense index | A rebuild preserves observation IDs and source pointers. |
 | T5.2 | Neo4j relationships | Each review links to the correct attempt and version after a rebuild. |
+
+[ADR-0015](adr/0015-local-search.md) defines P5. The CLI rebuilds each index from verified local records.
+The schema export includes `SearchDocument` and `IndexedReview`. SQLite retains schema 2.
+
+## P6 and P7
+
+| ID | Deliverable | Acceptance check |
+|---|---|---|
 | T6.1 | Requirement proposals | An operator can inspect dependencies before import. |
 | T6.2 | Synthetic local cases | Schema validation rejects incomplete proposals. A proposal never starts a browser. |
 | T7.1 | Local monitor and stop control | The interface reports the state of each context after a stop. |
@@ -147,6 +155,27 @@ The retest reserves an ID. It starts no browser.
 
 Use `hydra run --attempt attempt-2` for a real retest. The import accepts only the reserved ID.
 
+## Local indexes
+
+Continue from the retest reservation in the previous example.
+Use dedicated services on the loopback interface. Keep one stable project ID for this database.
+A rebuild replaces the index for the selected project and run.
+
+1. Run `node packages/cli/dist/bin.js memory preview qa-demo --project demo --db restored.sqlite`.
+2. Start local Typesense and Neo4j services.
+3. Export `TYPESENSE_API_KEY` and `NEO4J_PASSWORD` in the shell.
+4. Run `node packages/cli/dist/bin.js memory rebuild qa-demo --project demo --db restored.sqlite`.
+5. Run `node packages/cli/dist/bin.js memory status qa-demo --project demo --db restored.sqlite`.
+6. Check that both services report `current`.
+7. Run `node packages/cli/dist/bin.js memory search qa-demo Mask --history --project demo --db restored.sqlite`.
+8. Run `node packages/cli/dist/bin.js memory reviews qa-demo masking --project demo --db restored.sqlite`.
+9. Check that the previous decision has `stale: true`.
+
+The CLI uses `http://127.0.0.1:8108`, `bolt://127.0.0.1:7687` and user `neo4j` by default.
+The variables `TYPESENSE_URL`, `NEO4J_URI` and `NEO4J_USER` override these defaults.
+The CLI reads the process environment. It does not load `.env` automatically.
+The option `--target typesense` or `--target neo4j` limits a rebuild or status check to one service.
+
 ## Acceptance checks
 
 1. Run `pnpm typecheck`.
@@ -156,5 +185,6 @@ Use `hydra run --attempt attempt-2` for a real retest. The import accepts only t
 5. Run `node packages/execution/test/scope.browser.mjs` after a build.
 6. Run `node packages/execution/test/pages.browser.mjs` after a build.
 7. Run `node packages/execution/test/stop.browser.mjs` after a build.
+8. Run `pnpm test:memory` after a build with Docker available.
 
 Each new phase requires regression tests, an updated specification and decision records for architecture changes.

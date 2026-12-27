@@ -298,13 +298,17 @@ export class TreeStore {
     throw Error("Unknown evidence ID");
   }
 
-  verifyEvidence(runId: string) {
+  indexSource(runId: string) {
     return this.transaction(() => {
-      this.checkedHistory(runId);
+      const history = this.checkedHistory(runId);
       const all = sets(this.db, runId);
       for (const set of all) verify(set, (hash) => this.files.read(hash));
-      return { runId, verifiedVersions: all.length };
+      return { ...history, verifiedVersions: all.length };
     }, false);
+  }
+
+  verifyEvidence(runId: string) {
+    return { runId, verifiedVersions: this.indexSource(runId).verifiedVersions };
   }
 
   exportEvidence(runId: string) {

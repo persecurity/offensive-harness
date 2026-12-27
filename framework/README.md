@@ -1,6 +1,7 @@
 # framework/ — Swarm Adversarial Testing Framework (working name: HYDRA)
 
 The design lives in [`SPEC.md`](./SPEC.md). The plan lives in [`ROADMAP.md`](./ROADMAP.md).
+P5 adds [local search and review history](ROADMAP.md#local-indexes).
 P4 adds [human review and retests](ROADMAP.md#human-review-and-retest) to TestTree. See the [evidence example](ROADMAP.md#evidence-example).
 The [local example](ROADMAP.md#local-example) shows the project commands.
 Use Node.js 24 or later.
@@ -12,10 +13,11 @@ Use Node.js 24 or later.
 - `@hydra/parsing` — redacted observations and source references.
 - `@hydra/evidence` — local files, integrity checks and retention.
 - `@hydra/core` — checkpoint storage, recovery and local events.
+- `@hydra/memory` — local Typesense search and Neo4j review history.
 - `@hydra/execution` — Playwright driver, selector resolver, pacing, trace capture, redaction,
   approval gate, and browser adapters.
 - `@hydra/judge` — deterministic Trace scoring. The review CLI also supports optional OpenRouter evaluation.
-- `@hydra/cli` — the `hydra` commands for trees, evidence, profiles and attempts.
+- `@hydra/cli` — the `hydra` commands for trees, evidence, indexes, profiles and attempts.
 
 ## Quickstart (P1.5 demo)
 

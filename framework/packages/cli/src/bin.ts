@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-const HELP = `hydra — swarm adversarial testing framework (P4)
+const HELP = `hydra — swarm adversarial testing framework (P5)
 
 Usage:
+  hydra memory preview <runId> --db <file> --project <id>
+  hydra memory status|rebuild <runId> --db <file> --project <id> [--target typesense|neo4j|both]
+  hydra memory search <runId> <query> --db <file> --project <id> [--history] [--page <n>]
+  hydra memory reviews <runId> [leaf] --db <file> --project <id>
   hydra control stop|restart|status
   hydra review show <runId> <leaf> --db <file>
   hydra review configure|notes|decide|reopen|retest <runId> <change.yaml> --revision <n> --db <file>
@@ -33,6 +37,11 @@ Notes:
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, sub] = argv;
+  if (cmd === "memory") {
+    const { memoryCommand } = await import("./memory.js");
+    console.log(JSON.stringify(await memoryCommand(argv.slice(1)), null, 2));
+    return 0;
+  }
   if (cmd === "control") {
     if (argv.length !== 2 || (sub !== "stop" && sub !== "restart" && sub !== "status"))
       throw Error("Expected stop, restart or status");
