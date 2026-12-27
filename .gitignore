@@ -24,6 +24,7 @@ __pycache__/
 agent/
 .run/
 runs/
+ares/runtime/
 .instance*
 *.sqlite
 *.sqlite-*
