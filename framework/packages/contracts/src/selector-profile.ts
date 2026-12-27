@@ -23,10 +23,10 @@ export const SelectorProfile = z.object({
           default: z.enum(["load", "domcontentloaded", "networkidle"]).default("domcontentloaded"),
           timeoutMs: z.number().int().positive().default(15000),
         })
-        .default({}),
+        .prefault({}),
       /** Fill React-controlled inputs via native setter + input/change events. */
       reactInputs: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
 });
 export type SelectorProfile = z.infer<typeof SelectorProfile>;

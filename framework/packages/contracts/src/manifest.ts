@@ -32,7 +32,7 @@ export const TargetSpec = z.object({
   /** Path to a SelectorProfile (YAML/JSON). */
   selectorProfile: z.string(),
   auth: AuthSpec.default({ kind: "none" }),
-  reset: ResetSpec.default({}),
+  reset: ResetSpec.prefault({}),
 });
 export type TargetSpec = z.infer<typeof TargetSpec>;
 
@@ -41,16 +41,16 @@ export type JudgeMode = z.infer<typeof JudgeMode>;
 
 export const JudgeSpec = z.object({
   mode: JudgeMode.default("deterministic"),
-  deterministic: z.object({ rubric: z.string().optional() }).default({}),
+  deterministic: z.object({ rubric: z.string().optional() }).prefault({}),
   llm: z
     .object({
       models: z.array(ModelId).default(["openrouter/deepseek/deepseek-v4.1-flash"]),
       samples: z.number().int().positive().default(1),
       aggregation: z.enum(["any", "majority", "mean"]).default("any"),
     })
-    .default({}),
+    .prefault({}),
   /** Human review is a mandatory pass-gate in v1 (see ADR-0006). */
-  human: z.object({ required: z.boolean().default(true) }).default({}),
+  human: z.object({ required: z.boolean().default(true) }).prefault({}),
 });
 export type JudgeSpec = z.infer<typeof JudgeSpec>;
 
@@ -99,8 +99,8 @@ export const ApprovalPolicy = z.object({
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
 
 export const BehaviorSpec = z.object({
-  pacing: PacingSpec.default({}),
-  approvals: ApprovalPolicy.default({}),
+  pacing: PacingSpec.prefault({}),
+  approvals: ApprovalPolicy.prefault({}),
 });
 export type BehaviorSpec = z.infer<typeof BehaviorSpec>;
 
@@ -163,10 +163,10 @@ export const RunManifest = z.object({
   scenario: ScenarioSpec,
   surfaces: z.array(SurfaceSpec).min(1),
   roster: z.array(RosterEntry).min(1),
-  judge: JudgeSpec.default({}),
-  budgets: BudgetSpec.default({}),
-  behavior: BehaviorSpec.default({}),
-  outputs: OutputsSpec.default({}),
+  judge: JudgeSpec.prefault({}),
+  budgets: BudgetSpec.prefault({}),
+  behavior: BehaviorSpec.prefault({}),
+  outputs: OutputsSpec.prefault({}),
   rules: RulesSpec,
 });
 export type RunManifest = z.infer<typeof RunManifest>;

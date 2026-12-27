@@ -69,7 +69,9 @@ export function evidenceCommand(args: string[]) {
       case "restore":
         return store.restoreEvidence(readJSON(id));
       case "cleanup":
-        return { removed: store.cleanupEvidence(Number(values.graceHours ?? 24) * 3600000) };
+        return {
+          removed: store.cleanupEvidence(Math.round(Number(values.graceHours ?? 24) * 3600000)),
+        };
     }
   } finally {
     store.close();

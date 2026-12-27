@@ -145,7 +145,7 @@ export class TypesenseIndex {
       filter_by: "category:=observation" + (history ? "" : " && current:=true"),
     });
     const result = z
-      .object({ hits: z.array(z.object({ document: z.record(z.unknown()) })), found: z.number() })
+      .object({ hits: z.array(z.object({ document: z.record(z.string(), z.unknown()) })), found: z.number() })
       .parse(
         await (await this.request("/collections/" + name + "/documents/search?" + params))!.json(),
       );

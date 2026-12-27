@@ -24,7 +24,8 @@ export const DEFAULT_REDACTION_RULES: RedactionRule[] = [
   { name: "bearer", pattern: "\\bbearer\\s+[A-Za-z0-9._~+/=-]{8,}", replace: "Bearer [REDACTED]" },
   { name: "prefixed-key", pattern: "\\b(sk|pk|rk|sbsvc)_[A-Za-z0-9_-]{8,}", replace: "[REDACTED]" },
   // The digit keeps ordinary words such as "sk-learn-example-package" readable.
-  { name: "hyphen-key", pattern: "\\bsk-(?=[A-Za-z_-]*\\d)[A-Za-z0-9_-]{16,}", replace: "[REDACTED]" },
+  // The limit keeps a long "sk-sk-sk-" text fast.
+  { name: "hyphen-key", pattern: "\\bsk-(?=[A-Za-z_-]{0,128}\\d)[A-Za-z0-9_-]{16,}", replace: "[REDACTED]" },
   { name: "github-token", pattern: "\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", replace: "[REDACTED]" },
   { name: "aws-key-id", pattern: "\\b(?:AKIA|ASIA)[A-Z0-9]{16}\\b", replace: "[REDACTED]" },
   { name: "xai-key", pattern: "\\bxai-[A-Za-z0-9]{20,}", replace: "[REDACTED]" },
@@ -49,7 +50,7 @@ export const DEFAULT_REDACTION_RULES: RedactionRule[] = [
   // The name=value form keeps ordinary text such as "cookie: chocolate" readable.
   {
     name: "cookie",
-    pattern: `(cookie${QUOTE}?\\s*:\\s*\\[?${QUOTE}?)[^\\s"'=;,<]+="?[^\\r\\n"'<]*`,
+    pattern: `(cookie${QUOTE}?\\s*:\\s*\\[?${QUOTE}?)[^\\s"'=;:,<]+="?[^\\r\\n"'<]*`,
     replace: "$1[REDACTED]",
   },
   {

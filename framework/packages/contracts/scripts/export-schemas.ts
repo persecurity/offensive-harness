@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import * as C from "../src/index.js";
 
-const schemas: Record<string, unknown> = {
+const schemas: Record<string, z.ZodType> = {
   RunManifest: C.RunManifest,
   SelectorProfile: C.SelectorProfile,
   ScenarioCard: C.ScenarioCard,
@@ -41,7 +41,7 @@ const schemas: Record<string, unknown> = {
 const outDir = resolve(process.cwd(), "schemas");
 mkdirSync(outDir, { recursive: true });
 for (const [name, schema] of Object.entries(schemas)) {
-  const json = zodToJsonSchema(schema as never, name);
+  const json = z.toJSONSchema(schema, { target: "draft-7", io: "input" });
   writeFileSync(resolve(outDir, `${name}.json`), JSON.stringify(json, null, 2) + "\n");
 }
 console.log(`Wrote ${Object.keys(schemas).length} schemas to ${outDir}`);

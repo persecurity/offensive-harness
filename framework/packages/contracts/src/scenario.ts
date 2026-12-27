@@ -32,6 +32,6 @@ export const ScenarioCard = z.object({
       files: z.array(z.string()).default([]),
       notes: z.array(z.string()).default([]),
     })
-    .default({}),
+    .prefault({}),
 });
 export type ScenarioCard = z.infer<typeof ScenarioCard>;

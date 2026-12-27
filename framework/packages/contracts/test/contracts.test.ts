@@ -9,7 +9,7 @@ const loadExample = () => parse(readFileSync(examplePath, "utf8")) as Record<str
 describe("RunManifest", () => {
   it("parses the example manifest", () => {
     const res = RunManifest.safeParse(loadExample());
-    if (!res.success) console.error(JSON.stringify(res.error.flatten(), null, 2));
+    if (!res.success) console.error(res.error.message);
     expect(res.success).toBe(true);
   });
 
@@ -100,6 +100,17 @@ describe("redaction", () => {
     "-----BEGIN PUBLIC KEY-----",
     "a".repeat(64),
   ])("keeps ordinary text: %s", (text) => expect(redact(text)).toBe(text));
+
+  it.each([
+    ...["sk-", "sk-a", "eyJ", "eyJa.", "cookie:", "cookie: a", "token=", "token='", "&quot;"],
+    ...["bearer ", "basic ", "authorization:", "a://b:", "ghp_", "xai-", "BEGIN PRIVATE KEY"],
+    ...["-----BEGIN PRIVATE" + " KEY", 'token=\\"', "token&quot;:&quot;"],
+  ])("stays fast on a long text of %s", (part) => {
+    const text = part.repeat(Math.ceil(200000 / part.length));
+    const start = performance.now();
+    redact(text);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
 
   it("gives the same result when it runs again", () => {
     // Stored evidence passes through the rules again at each check.

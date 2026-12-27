@@ -33,7 +33,7 @@ export function loadStorageState(path: string) {
   }
 }
 
-function loadValidated<S extends z.ZodTypeAny>(path: string, schema: S): z.infer<S> {
+function loadValidated<S extends z.ZodType>(path: string, schema: S): z.infer<S> {
   const data = readConfigFile(path);
   const parsed = schema.safeParse(data);
   if (!parsed.success) {

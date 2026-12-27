@@ -57,6 +57,12 @@ it("archives a trace and reads verified evidence without the attempt directory",
     expect(evidenceCommand(["verify", "qa-demo", "--db", target])).toMatchObject({
       verifiedVersions: 1,
     });
+    // 1.1 hours is not a whole number of milliseconds in floating point.
+    expect(evidenceCommand(["cleanup", "--db", target, "--graceHours", "1.1"])).toEqual({
+      removed: 0,
+    });
+    for (const hours of ["0", "soon"])
+      expect(() => evidenceCommand(["cleanup", "--db", target, "--graceHours", hours])).toThrow();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
