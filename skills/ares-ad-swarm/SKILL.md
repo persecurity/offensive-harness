@@ -19,6 +19,26 @@ engagement, HTB/CPTS lab). HexStrike, Strix, and Ares stay separate:
 Do not replace HexStrike or Strix with Ares. Do not edit `maintain.py`: it only
 syncs `pentest-ops-brain`. This skill is opt-in under `skills/ares-ad-swarm/`.
 
+## When to launch Ares
+
+Launch the swarm only when all of these hold; otherwise leave it stopped:
+
+- The written scope includes an Active Directory domain (assumed-breach, HTB/CPTS, or a contracted AD test). HexStrike plus Strix alone already covers web, API, and pure recon targets.
+- The `ares` binary resolves (`PATH` or `ARES_BIN`) and `ares/.env` holds real values, not `REPLACE_ME` / `PLACEHOLDER` placeholders.
+- HITL: announce `start`, `submit`, and `inject-credential` with their targets before running. They are local processes, but password spraying and hash cracking count as noisy actions under the `pentest-ops-brain` skill.
+
+Skip Ares for: web/API-only scopes, quick single-host checks, or when the operator asked for manual, scripted, or HexStrike/Strix work.
+
+Launch order — each step only after the previous one succeeds:
+
+1. `scripts/ares-swarm.sh doctor` — fix every failure before anything else; never start the swarm to test readiness.
+2. `scripts/ares-swarm.sh start` (cut workers with `--roles`; preview with `--dry-run`).
+3. `scripts/ares-swarm.sh submit ...` then `inject-credential ...` with targets from the written scope only.
+4. During the round: `scripts/ares-swarm.sh status`, then `loot --latest` / `report --latest`.
+5. End of the round: `scripts/ares-swarm.sh stop` and report the loot/report paths and remaining limitations.
+
+One swarm at a time. If `status` shows stale PID files, follow the repository README disable/revert procedure instead of killing processes.
+
 ## Roles
 
 Red Team workers (Ares `config validate` expected_roles, minus orchestrator):
