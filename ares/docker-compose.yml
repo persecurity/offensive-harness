@@ -1,0 +1,28 @@
+# Local Redis for Ares AD swarm state / ops CLI.
+# Bound to loopback only. Never publish 0.0.0.0:6379.
+#
+# Start:  docker compose --env-file /dev/null -f ares/docker-compose.yml up -d
+# Stop:   docker compose --env-file /dev/null -f ares/docker-compose.yml down
+#
+# HTB / CPTS tun0 VPN: this Redis service uses the default Docker bridge and
+# does not need the lab VPN. Ares workers that run nmap, NetExec, Impacket,
+# Responder, etc. must run on the host (or with network_mode: host) so they
+# inherit tun0. Do not put those tools in this compose file.
+#
+# Real ares orchestrator/worker also default to nats://127.0.0.1:4222
+# (ARES_NATS_URL). This file only runs Redis, as required for local ops.
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ares-redis
+    restart: "no"
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "no", "--protected-mode", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s

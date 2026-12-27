@@ -62,8 +62,11 @@ offensive-harness/
     skills/                   # canonical pentest-ops-brain + offensive-* pack
   skills/
     pentest-ops-brain/        # symlink to shared/skills/pentest-ops-brain
+    ares-ad-swarm/            # optional local Ares AD swarm skill (not synced by maintain.py)
+  ares/                       # local-only Ares AD swarm config + loopback Redis compose
   scripts/
     init-engagement.sh        # create runs/<id>/ with canonical AGENTS.md and local state
+    ares-swarm.sh             # optional Ares orchestrator/worker lifecycle
   examples/
     AGENTS.md                         # symlink to shared/AGENTS.md
     provider-instances.example.json   # sanitized T3 providers, placeholder paths
@@ -87,6 +90,47 @@ offensive-harness/
    [`shared/AGENTS.md`](shared/AGENTS.md) (also available as [`examples/AGENTS.md`](examples/AGENTS.md))
    into that workspace as `AGENTS.md` so the agent loads `pentest-ops-brain` without a manual
    `/pentest-ops-brain` invoke. Engagement artifacts stay in git-ignored `runs/`.
+
+## Active Directory Agent Swarm (Ares)
+
+Optional, revertible local wrapper around MIT-licensed
+[dreadnode/ares](https://github.com/dreadnode/ares). HexStrike AI stays the recon/MCP
+toolkit, Strix stays web/API pentest (via HexStrike MCP), Ares is the AD multi-agent
+swarm. `maintain.py` still syncs only `pentest-ops-brain`; this pack is not installed
+with the `offensive-*` skill installer.
+
+1. Build `ares` from upstream and put it on `PATH` (or set `ARES_BIN`).
+2. `cp ares/.env.example ares/.env` and replace placeholders. Never commit `ares/.env`.
+3. `scripts/ares-swarm.sh doctor`
+4. `scripts/ares-swarm.sh start` then `submit` / `inject-credential` / `loot` / `stop`.
+
+Redis is `redis:7-alpine` on `127.0.0.1:6379:6379` only (`ares/docker-compose.yml`).
+Worker AD tools must run on the host next to HTB/CPTS `tun0` (do not NAT them through
+this compose file). Config: [`ares/ares.local.yaml`](ares/ares.local.yaml)
+(`grafana.enabled: false`, `stop_on_domain_admin: true`, no AWS/K8s endpoints).
+Skill: [`skills/ares-ad-swarm/SKILL.md`](skills/ares-ad-swarm/SKILL.md).
+
+LLM prefixes come from `ares-llm` `create_provider`: `openai/<model>` (and
+`openai/<provider>/<model>`, first prefix stripped), `ollama/<model>` + `OLLAMA_BASE_URL`,
+`anthropic/<model>`. Current Rust does **not** read `OPENAI_BASE_URL`; local vLLM uses
+the `ollama/` prefix. See comments in `ares/ares.local.yaml`.
+
+**Host safety**
+
+The wrapper requires Linux pidfds, `flock`, Python 3.9 or later, and private runtime directories with mode `0700`.
+Exported values take precedence over `ares/.env`. The file accepts only the settings in the example.
+Set `ARES_BIN` only in the shell. Redis URLs must use `127.0.0.1` without credentials.
+The default models can send data to external providers. The Rust provider ignores `ARES_MODEL_FOR_*`.
+
+**Disable or revert**
+
+1. Run `scripts/ares-swarm.sh stop`.
+2. Check any retained PID records manually. The wrapper refuses legacy records without proof of ownership.
+3. Confirm that no process still uses the runtime directory.
+4. Run `docker compose --env-file /dev/null -f ares/docker-compose.yml down` for the local container.
+5. Protect or securely remove local secrets, logs and runtime files before you remove the ignore rules.
+6. Revert the integration commits, including the safety fixes, in reverse order.
+7. Check the diff against the pre-integration revision. Include `.gitignore`, this README, the tests, both scripts, the skill and `ares/`.
 
 ## Author
 
