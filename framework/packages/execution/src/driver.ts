@@ -71,6 +71,14 @@ export class ScopeError extends Error {
   }
 }
 
+/** The control directory refused the context record. Another browser cannot fix this. */
+export class ContextRegistrationError extends Error {
+  constructor(cause: unknown) {
+    super("Cannot register the browser context", { cause });
+    this.name = "ContextRegistrationError";
+  }
+}
+
 export interface DriverOptions {
   scope: string[];
   automationConsent: boolean;
@@ -232,9 +240,9 @@ export class BrowserDriver {
         browser.once("disconnected", () => {
           if (!driver.closing) driver.monitor?.transition("failed");
         });
-      } catch {
+      } catch (cause) {
         guard.release();
-        throw Error("Cannot register the browser context");
+        throw new ContextRegistrationError(cause);
       }
       return driver;
     } catch (error) {
@@ -267,7 +275,10 @@ export class BrowserDriver {
       this.opts.recorder.recordBlockedRequest("GET", url);
       this.auditBlocked("Popup outside scope", url);
     });
-    const origins = this.opts.scope.map((entry) => new URL(entry).origin);
+    // inScope() never matches an entry that is not a full URL.
+    const origins = this.opts.scope
+      .filter((entry) => URL.canParse(entry))
+      .map((entry) => new URL(entry).origin);
     await this.context.addInitScript((allowed) => {
       const open = window.open.bind(window);
       const notify = Reflect.get(window, "__hydraBlockedPopup");
@@ -618,7 +629,8 @@ export async function launchDriver(opts: DriverOptions): Promise<BrowserDriver> 
   const launchGuard = new SessionGuard();
   try {
     return await BrowserDriver.launch(opts);
-  } catch {
+  } catch (error) {
+    if (error instanceof ContextRegistrationError) throw error;
     launchGuard.assertRunning();
     return BrowserDriver.launch({ ...opts, channel: "chrome" });
   }

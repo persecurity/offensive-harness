@@ -692,12 +692,16 @@ Budget limits describe the manifest. The monitor does not enforce them.
 | `active` | The driver reports a live context. |
 | `closing` | The driver started shutdown. |
 | `closed` | The context and browser completed shutdown. |
-| `failed` | Shutdown failed or the browser disconnected unexpectedly. |
+| `failed` | Shutdown failed or the browser disconnected unexpectedly. This state is final. |
 | `unknown` | The record is unreadable or a live record missed updates for five seconds. |
 
 The panel polls contexts every second. The global marker and the context states appear separately.
 A stop affects all runs that share the directory. A missing record does not confirm closure.
-Closed records remain in the private directory.
+
+The panel lists live contexts first.
+Each new driver keeps the 50 newest finished records and removes the older ones.
+A record without an update for one minute counts as finished.
+
 The web server listens on `127.0.0.1` and uses a random port by default.
 The CLI prints a private session URL. The page holds the token in memory.
 The server checks the token on each data request. The stop endpoint requires a same-origin POST.
@@ -714,7 +718,8 @@ Reports exclude raw replies, screenshots, payloads and reviewer identities.
 
 The core verifies the checkpoint and current evidence in a read transaction.
 The CLI compares the saved report with a fresh snapshot before each display or export.
-The monitor repeats this comparison every five seconds.
+The monitor repeats this comparison every five seconds in a worker thread.
+A slow comparison does not delay the stop control.
 The original snapshot remains fixed for the session.
 
 | Report status | Meaning |

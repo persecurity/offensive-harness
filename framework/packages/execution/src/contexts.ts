@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync, readFileSync, renameSync, readdirSync } from "node:fs";
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  renameSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { PublicId, DriverAction, BudgetSpec } from "@hydra/contracts";
@@ -18,6 +26,26 @@ const Entry = z
   })
   .strict();
 type Entry = z.infer<typeof Entry>;
+const RECORD = /^[a-f0-9-]{36}\.json$/;
+const KEEP_FINISHED = 50;
+/** A live driver updates its record each second, so an older file has no owner. */
+const ABANDONED_MS = 60_000;
+
+/** Keep the newest finished records and remove the others. */
+function prune(dir: string) {
+  const cutoff = Date.now() - ABANDONED_MS;
+  const finished: { path: string; time: number }[] = [];
+  for (const name of readdirSync(dir)) {
+    if (!RECORD.test(name) && !name.endsWith(".tmp")) continue;
+    const path = join(dir, name);
+    const time = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+    if (time === undefined || time > cutoff) continue;
+    if (RECORD.test(name)) finished.push({ path, time });
+    else rmSync(path, { force: true });
+  }
+  finished.sort((a, b) => b.time - a.time);
+  for (const { path } of finished.slice(KEEP_FINISHED)) rmSync(path, { force: true });
+}
 
 export class ContextLog {
   private entry: Entry;
@@ -39,14 +67,24 @@ export class ContextLog {
       updated: Date.now(),
     });
     this.publish();
+    try {
+      prune(dir);
+    } catch {
+      process.emitWarning("Cannot remove old context records");
+    }
     this.timer = setInterval(() => this.refresh(), 1000);
     this.timer.unref();
   }
   private publish() {
     this.entry.updated = Date.now();
-    const tmp = this.file + ".tmp";
-    writeFileSync(tmp, JSON.stringify(this.entry), { mode: 0o600, flag: "wx" });
-    renameSync(tmp, this.file);
+    // A unique name keeps one failed write from blocking the next one.
+    const tmp = this.file + "." + randomUUID() + ".tmp";
+    try {
+      writeFileSync(tmp, JSON.stringify(this.entry), { mode: 0o600, flag: "wx" });
+      renameSync(tmp, this.file);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
   }
   private refresh() {
     try {
@@ -61,12 +99,17 @@ export class ContextLog {
     this.refresh();
   }
   transition(state: "closing" | "closed" | "failed") {
+    // The cleanup after a browser crash must not hide the failure.
+    if (this.entry.state === "failed" || this.entry.state === "closed") return;
     if (state !== "closing") clearInterval(this.timer);
     Object.assign(this.entry, { action: null, approvalPending: false, state });
     this.refresh();
   }
 }
 
+const ORDER = ["active", "closing", "unknown", "failed", "closed"];
+
+/** Live contexts come first, then the most recent records. */
 export function readContexts(root: string) {
   const dir = join(root, "contexts");
   let names: string[];
@@ -77,8 +120,7 @@ export function readContexts(root: string) {
     throw e;
   }
   return names
-    .filter((n) => /^[a-f0-9-]{36}\.json$/.test(n))
-    .sort()
+    .filter((n) => RECORD.test(n))
     .map((name) => {
       try {
         const row = Entry.parse(JSON.parse(readFileSync(join(dir, name), "utf8")));
@@ -87,7 +129,14 @@ export function readContexts(root: string) {
           return { ...row, state: "unknown" as const, approvalPending: false, action: null };
         return row;
       } catch {
-        return { id: name.slice(0, -5), state: "unknown" as const };
+        return { id: name.slice(0, -5), state: "unknown" as const, updated: 0 };
       }
-    });
+    })
+    .sort(
+      (a, b) =>
+        ORDER.indexOf(a.state) - ORDER.indexOf(b.state) ||
+        // The heartbeat changes the time of live rows, so their order uses the ID.
+        (a.state === "active" || a.state === "closing" ? 0 : b.updated - a.updated) ||
+        a.id.localeCompare(b.id),
+    );
 }

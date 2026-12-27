@@ -34,8 +34,8 @@ export const app = String.raw`
 const byId=id=>document.getElementById(id);
 const token=location.hash.slice(1);
 history.replaceState(null,"","/");
-async function api(path,method="GET"){
- const res=await fetch(path,{method,headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)});
+async function api(path,method="GET",timeout=10000){
+ const res=await fetch(path,{method,headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(timeout)});
  if(!res.ok)throw Error("Unavailable");
  return res;
 }
@@ -100,12 +100,12 @@ byId("stop").onclick=async()=>{
 for(const button of document.querySelectorAll("[data-format]"))button.onclick=async()=>{
  try{
   const format=button.dataset.format;
-  const url=URL.createObjectURL(await (await api("/export/"+format)).blob());
+  const url=URL.createObjectURL(await (await api("/export/"+format,"GET",120000)).blob());
   const a=el("a","");a.href=url;a.download="review."+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
  }catch{byId("summary").textContent="Export failed";}
 };
 async function refresh(){
- try{display(await (await api("/report")).json());}catch{byId("summary").textContent="Report status unknown";}
+ try{display(await (await api("/report","GET",120000)).json());}catch{byId("summary").textContent="Report status unknown";}
  setTimeout(refresh,5000);
 }
 async function poll(){await contexts();setTimeout(poll,1000);}

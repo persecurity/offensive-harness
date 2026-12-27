@@ -29,7 +29,10 @@ export function compare(db: string, report: ReviewReport) {
     const now = new Map(live.leaves.map((l) => [l.nodeId, l]));
     const ids = new Set([...old.keys(), ...now.keys()]);
     const changed = [...ids].filter((id) => !isDeepStrictEqual(old.get(id), now.get(id)));
-    const invalid = live.leaves.some((l) => l.attemptId && l.quality.integrity !== "verified");
+    // A legacy leaf can have evidence without an attempt ID.
+    const invalid = live.leaves.some(
+      (l) => l.quality.issues.length > 0 || (l.attemptId && l.quality.integrity !== "verified"),
+    );
     const stale =
       live.revision !== report.revision ||
       changed.length > 0 ||

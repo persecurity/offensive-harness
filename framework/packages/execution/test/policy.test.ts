@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { it, expect, vi } from "vitest";
 import { chromium, type Route } from "playwright";
-import { BrowserDriver, inScope, type DriverOptions } from "../src/driver.js";
+import { BrowserDriver, inScope, launchDriver, type DriverOptions } from "../src/driver.js";
 import { TraceRecorder } from "../src/trace.js";
 
 vi.mock("playwright", () => ({ chromium: { launch: vi.fn() } }));
@@ -293,3 +293,42 @@ it("rejects a relative control directory", async () => {
     vi.unstubAllEnvs();
   }
 });
+
+it("starts when one scope entry is not a full URL", () =>
+  withControl(async () => {
+    const { driver, context } = await setup({ scope: [...scope, "cdn.example.test"] });
+    expect(context.addInitScript.mock.calls[0]![1]).toEqual(["https://example.test"]);
+    await driver.close();
+  }));
+
+it("reports a registration failure without a second launch", () =>
+  withControl(async () => {
+    const { writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { driver, recorder, audit, gate, browser } = await setup();
+    await driver.close();
+    // A file at the directory path makes each registration fail.
+    const root = process.env.HYDRA_CONTROL_DIR!;
+    rmSync(join(root, "contexts"), { recursive: true });
+    writeFileSync(join(root, "contexts"), "");
+    vi.stubEnv("HYDRA_BROWSER_CHANNEL", "");
+    vi.stubEnv("HYDRA_BROWSER_EXECUTABLE", "");
+    vi.mocked(chromium.launch).mockClear();
+    browser.close.mockClear();
+    const error = await launchDriver({
+      automationConsent: true,
+      scope,
+      gate,
+      recorder,
+      audit,
+      allowedActions: [],
+      requireFor: [],
+      pacing: { mode: "aggressive", minDelayMs: 0, maxDelayMs: 0, readingPauseMs: 0 },
+    }).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      message: "Cannot register the browser context",
+      cause: { code: "EEXIST" },
+    });
+    expect(chromium.launch).toHaveBeenCalledOnce();
+    expect(browser.close).toHaveBeenCalledOnce();
+  }));

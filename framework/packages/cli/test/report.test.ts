@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { TreeStore } from "@hydra/core";
 import { reportCommand, capture, compare, readReport, render, formats } from "../src/report.js";
 import { monitor } from "../src/monitor.js";
+const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
 let dir: string, db: string, file: string, store: TreeStore;
 const ref = { nodeId: "x", attemptId: "a", evidenceVersion: 1 };
 const startedAt = "2026-01-01T00:00:00Z";
@@ -153,6 +154,54 @@ it("requires a token and same-origin POST to stop, and rechecks every download",
       stopped: true,
     });
   } finally {
+    server.close();
+  }
+});
+
+it("marks a legacy leaf with unlinked evidence unknown", () => {
+  store.create({ runId: "old", nodes: [{ id: "x", requirement: "Check" }] });
+  store.update("old", 1, { nodeId: "x", status: "ready" });
+  const tree = store.update("old", 2, { nodeId: "x", status: "running" });
+  Object.assign(tree.nodes[0]!, { status: "awaiting_review", evidence: ["old"] });
+  tree.revision = 4;
+  const event = {
+    runId: "old",
+    id: "legacy",
+    revision: 4,
+    type: "TestStatusChanged",
+    ts: startedAt,
+    data: { nodeId: "x", status: "awaiting_review", from: "running", evidence: ["old"] },
+  };
+  const raw = new DatabaseSync(db);
+  raw.prepare("INSERT INTO tree_events VALUES(?,?,?)").run("old", 4, JSON.stringify(event));
+  raw
+    .prepare("UPDATE tree_state SET snapshot=?,revision=4 WHERE run=?")
+    .run(JSON.stringify(tree), "old");
+  raw.close();
+  const report = capture(db, "old");
+  expect(report.leaves[0]!.quality.integrity).toBe("missing");
+  expect(compare(db, report)).toMatchObject({ status: "unknown", changed: [] });
+});
+it("stops browsers while a report check is still busy", async () => {
+  const { url, server } = await monitor(["qa", "--db", db, "--report", file]);
+  const { origin, hash } = new URL(url);
+  const headers = { authorization: "Bearer " + hash.slice(1), origin };
+  const lock = new DatabaseSync(db);
+  try {
+    lock.exec("BEGIN EXCLUSIVE"); // The check waits for this lock.
+    let done = false;
+    const report = fetch(origin + "/report", { headers }).then((res) => {
+      done = true;
+      return res.json();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const stop = await fetch(origin + "/stop", { method: "POST", headers });
+    expect(await stop.json()).toEqual({ stopped: true });
+    expect(done).toBe(false);
+    lock.exec("ROLLBACK");
+    expect(await report).toMatchObject({ status: "current" });
+  } finally {
+    lock.close();
     server.close();
   }
 });

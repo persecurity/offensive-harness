@@ -37,6 +37,6 @@ A missing source or damaged current evidence prevents a claim of freshness.
 A static export describes the comparison at export time.
 Keep the original snapshot for later comparisons.
 
-The control directory retains closed records. A context record contains no page text or action arguments.
+The control directory retains the 50 newest finished records. A context record contains no page text or action arguments.
 Protect the monitor URL and report files. Anyone with the URL and local access can request a global stop.
 P7 adds no scheduler, budget enforcement or remote administration.
