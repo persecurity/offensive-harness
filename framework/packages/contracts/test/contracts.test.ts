@@ -62,6 +62,18 @@ describe("redaction", () => {
     // Split, so the repository hygiene check does not report a real key.
     "the key is sk-or-v1-" + "0123456789abcdefhunter2",
     "the key is sk-proj-abcdefgh0123456789hunter2",
+    "the key is ghp_" + "abcdefgh0123456789abcdehunter2",
+    "the key is github_pat_" + "abcdefgh_0123456789hunter2",
+    "the key is xai-" + "abcdefgh0123456789hunter2",
+    "the key is eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.hunter2",
+    "Authorization: Basic hunter2==",
+    '{"authorization":"Basic hunter2=="}',
+    "Set-Cookie: session=hunter2; Path=/; HttpOnly",
+    "Cookie: theme=dark; session=hunter2",
+    '{"set-cookie":["session=hunter2; Path=/"],"status":200}',
+    "-----BEGIN RSA PRIVATE" + " KEY-----\nMIIhunter2\n-----END RSA PRIVATE KEY-----",
+    "-----BEGIN PRIVATE" + " KEY-----\nMII cut hunter2",
+    "postgres://admin:hunter2@db.test/app",
   ])("masks the secret in %s", (text) => {
     const once = redact(text);
     expect(once).not.toContain("hunter2");
@@ -69,10 +81,50 @@ describe("redaction", () => {
     expect(redact(once)).toBe(once);
   });
 
-  it.each(["max_tokens: 5", "sk-learn-example-package", "value: secret-7h3Kx9Qa"])(
-    "keeps ordinary text: %s",
-    (text) => expect(redact(text)).toBe(text),
-  );
+  it("masks an AWS key ID", () =>
+    expect(redact("id AKIA" + "ABCDEFGH23456789 end")).toBe("id [REDACTED] end"));
+
+  it("keeps the text around a private key", () =>
+    expect(redact("a -----BEGIN PRIVATE" + " KEY-----\nMII\n-----END PRIVATE KEY----- b")).toBe(
+      "a [REDACTED] b",
+    ));
+
+  it.each([
+    "max_tokens: 5",
+    "sk-learn-example-package",
+    "value: secret-7h3Kx9Qa",
+    "basic information about authorization",
+    "Cookie: chocolate",
+    "http://localhost:3000/a?mail=a@b.test",
+    "http://localhost:3000?mail=a@b.test",
+    "-----BEGIN PUBLIC KEY-----",
+    "a".repeat(64),
+  ])("keeps ordinary text: %s", (text) => expect(redact(text)).toBe(text));
+
+  it("gives the same result when it runs again", () => {
+    // Stored evidence passes through the rules again at each check.
+    const parts = [
+      ..."=:;/@., \n\"'[]\\-_",
+      ...["token", "cookie", "Set-Cookie: ", "authorization", "basic ", "bearer ", "a=b", "&quot;"],
+      ...[
+        "[REDACTED]",
+        "http://",
+        "u:p@h",
+        "eyJabc.eyJabc.x",
+        "ghp_" + "a1".repeat(12),
+        "abc12345",
+      ],
+      ...["-----BEGIN PRIVATE" + " KEY-----", "-----END PRIVATE KEY-----"],
+    ];
+    let seed = 7;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+    for (let i = 0; i < 20000; i++) {
+      const size = 2 + ((next() >> 8) % 7);
+      const text = Array.from({ length: size }, () => parts[(next() >> 8) % parts.length]).join("");
+      const once = redact(text);
+      expect(redact(once), JSON.stringify(text)).toBe(once);
+    }
+  });
 
   it("keeps the rest of a JSON record", () => {
     expect(redact('{"password":"a","user":"bob"}')).toBe('{"password":[REDACTED],"user":"bob"}');

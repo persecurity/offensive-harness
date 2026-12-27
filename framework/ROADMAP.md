@@ -232,6 +232,9 @@ Use `hydra evidence read <runId> <evidenceId> --db <file>` to inspect a referenc
 6. Run `node packages/execution/test/pages.browser.mjs` after a build.
 7. Run `node packages/execution/test/stop.browser.mjs` after a build.
 8. Run `node packages/execution/test/monitor.browser.mjs` after a build.
-9. Run `pnpm test:memory` after a build with Docker available.
+9. Run `node packages/cli/test/login.browser.mjs` after a build.
+10. Run `pnpm test:memory` after a build with Docker available.
+
+GitHub runs checks 1 to 9 from `.github/workflows/framework.yml` in the top folder of the repository.
 
 Each new phase requires regression tests, an updated specification and decision records for architecture changes.

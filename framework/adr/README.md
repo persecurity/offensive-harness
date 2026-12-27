@@ -21,3 +21,4 @@ One file per decision. Format: Context / Decision / Consequences.
 | [0015](0015-local-search.md) | Local indexes for reviewed evidence | Accepted |
 | [0016](0016-local-planning.md) | Proposals for local fixtures | Accepted |
 | [0017](0017-local-monitor-and-reports.md) | Local monitor and versioned review reports | Accepted |
+| [0018](0018-login-markers-and-lost-requests.md) | Login, markers and lost requests | Accepted |

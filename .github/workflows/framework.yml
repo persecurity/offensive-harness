@@ -1,0 +1,51 @@
+# GitHub reads workflows only from the top folder of the repository.
+name: Framework
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: framework
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The pnpm version comes from the packageManager field.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: framework/package.json
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: framework/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm schema:export
+      - run: pnpm --filter @hydra/execution exec playwright install --with-deps chromium
+      - run: node packages/execution/test/scope.browser.mjs
+      - run: node packages/execution/test/pages.browser.mjs
+      - run: node packages/execution/test/stop.browser.mjs
+      - run: node packages/execution/test/monitor.browser.mjs
+      - run: node packages/cli/test/login.browser.mjs

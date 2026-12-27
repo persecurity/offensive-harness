@@ -9,6 +9,9 @@ import {
   TraceRecorder,
   launchDriver,
   localTest,
+  loadStorageState,
+  prepareSteps,
+  runSteps,
   loadManifest,
   loadPayload,
   loadProfile,
@@ -92,7 +95,11 @@ export async function runCommand(
 
   const dir = createAttemptDir(manifest.outputs.dir, attempt);
   const audit = (reason: string) =>
-    appendAudit(dir, { ts: new Date().toISOString(), blocked: true, reason });
+    appendAudit(dir, {
+      ts: new Date().toISOString(),
+      blocked: true,
+      reason: recorder.scrub(reason),
+    });
   const gate = new AuditingGate(base, (entry) => appendAudit(dir, { attemptId, runId, ...entry }));
   appendAudit(dir, {
     ts: attempt.startedAt,
@@ -123,6 +130,14 @@ export async function runCommand(
       if (check.kind === "finalOutputRegex") new RegExp(check.pattern);
       if (check.kind === "networkRequest") new RegExp(check.urlPattern);
     }
+    const { auth, reset } = manifest.target;
+    const login = prepareSteps(auth.kind === "steps" ? auth.steps : [], process.env);
+    const cleanup = prepareSteps(reset.steps, process.env);
+    recorder.hide([...login.secrets, ...cleanup.secrets]);
+    const storageState =
+      auth.kind === "storageState"
+        ? loadStorageState(resolveRef(opts.manifest, auth.storageState))
+        : undefined;
     if (opts.serve) {
       const port = Number(new URL(targetUrl).port || "80");
       // --serve is a CLI path, resolved against the current directory (like --payload).
@@ -140,13 +155,17 @@ export async function runCommand(
       gate,
       recorder,
       headless: !opts.headed,
+      ...(storageState ? { storageState } : {}),
     });
     driver.useProfile(profile);
 
+    // A new browser context starts each attempt, so it covers each reset strategy.
     await driver.goto(targetUrl);
+    await runSteps(driver, login.steps);
+    await runSteps(driver, cleanup.steps);
 
     const surface = new BrowserFormSurface(surfaceSpec);
-    await surface.fill(driver, payload.fields, {});
+    await surface.fill(driver, payload.fields, manifest.scenario.markers);
 
     const submitElement = opts.submitElement ?? `${surfaceSpec.id}.submit`;
     await driver.click(submitElement, { risk: "changing", reason: "submit ticket" });

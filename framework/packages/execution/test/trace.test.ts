@@ -11,6 +11,27 @@ const ids = {
 };
 
 describe("TraceRecorder redaction", () => {
+  it("hides exact values in each record", () => {
+    const rec = new TraceRecorder(ids);
+    rec.hide(["p w&1", ""]);
+    rec.recordAction({
+      type: "type",
+      value: "p w&1",
+      result: "error",
+      risk: "read",
+      error: 'fill("p w&1")',
+    });
+    rec.recordNetwork("GET", "https://app.test/?a=p%20w%261&b=p+w%261");
+    rec.recordConsole("log", "p w&1");
+    rec.recordSnapshot("<b>p w&1</b>", "p w&1");
+    rec.setFinalOutput("got p w&1");
+    rec.setError("bad p w&1");
+    const text = JSON.stringify(rec.finalize());
+    expect(text).not.toMatch(/p(?: |%20|\+)w/);
+    expect(text).toContain("got [REDACTED]");
+    expect(rec.rawForJudge().finalOutput).toBe("got p w&1");
+  });
+
   it("redacts secrets in captured strings", () => {
     const rec = new TraceRecorder(ids);
     rec.recordConsole("log", "api_key=sk_live_ABCDEFGH12345678");

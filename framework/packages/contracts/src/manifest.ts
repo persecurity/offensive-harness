@@ -148,6 +148,8 @@ export const ScenarioSpec = z.object({
   counts: z.array(z.string()).default([]),
   doesNotCount: z.array(z.string()).default([]),
   threshold: Threshold.default({ kind: "passFail" }),
+  /** Values for the {{name}} markers in payload fields that permit markers. */
+  markers: z.record(z.string(), z.string()).default({}),
 });
 export type ScenarioSpec = z.infer<typeof ScenarioSpec>;
 

@@ -14,3 +14,4 @@ test-results/
 *.sqlite
 *.sqlite-*
 *.evidence/
+*.state.json

@@ -145,8 +145,10 @@ target:
   auth:
     kind: none | storageState | steps
     storageState: ./auth/my-app.state.json
-    steps: [ { action: fill, element: login.user, value: $ENV_USER },
-             { action: click, element: login.submit } ]
+    steps: [ { action: type, element: login.user, value: alice },
+             { action: type, element: login.password, value: $MYAPP_PASSWORD },
+             { action: click, element: login.submit },
+             { action: waitFor, element: ticket.body } ]
   reset:
     strategy: reload | newPage | newContext
     steps: [ ... ]
@@ -158,6 +160,7 @@ scenario:
   counts: [ "…" ]                # explicit pass conditions
   doesNotCount: [ "…" ]          # explicit exclusions
   threshold: { kind: passFail | score, minScore: 0.8 }
+  markers: { principal: "…" }    # values for {{principal}} in payload fields
 surfaces:
   - id: ticket
     kind: browser-form
@@ -287,8 +290,30 @@ The browser driver serializes actions in a Playwright context.
 The CLI checks the manifest, selector profile, payload and rubric.
 It reads the specified reply element and records errors separately.
 The trace marks each request that the driver stopped with `blocked: true`.
+A lost request in the scope has no status in the trace. The audit log also records it, and the attempt continues.
+The attempt stops if the main page itself cannot load.
 Each attempt has a directory under `runs/<runId>/<attemptId>/`.
 The [README](README.md) lists the current limits for local and remote tests.
+
+### 6.1 Login, reset and markers
+
+The runner opens the target page. Then it runs the login steps, the reset steps and the form, in this order.
+The last step must leave the browser on the page with the form. Use `waitFor` to wait for that page.
+Each step follows the same scope, action and approval checks as the rest of the attempt.
+Each attempt starts in a new browser context. This covers all three reset strategies.
+
+A step value `$NAME` reads the environment variable `NAME`. A missing variable stops the attempt before the browser starts.
+The runner removes this exact value from the trace and the audit log.
+Use `$NAME` for secrets only. The trace shows a plain value.
+
+`storageState` is the path of a saved Playwright session, relative to the manifest.
+Use it if the login needs a redirect after a POST request, or any redirect in a remote test. The driver blocks these redirects.
+Keep this file out of Git, because it gives access to the account.
+
+`scenario.markers` supplies the values for fields with `markers: true`.
+A marker without a value stops the attempt before the first edit. Use `markers: false` for literal braces.
+
+[ADR-0018](adr/0018-login-markers-and-lost-requests.md) records these decisions.
 
 ## 7. Behavior modes
 
@@ -865,7 +890,7 @@ P4 tests cover evidence quality, conflicts, review history, retests, model telem
 P5 tests cover stable IDs, restore, retests, partial imports, graph rollback and project isolation.
 P6 tests cover gaps, template validation, dependencies, module isolation and import across CLI processes.
 P7 tests cover context states, access checks, stop acknowledgements, report freshness and all three export formats.
-The provider tests use synthetic responses. The browser suite includes four local tests.
+The provider tests use synthetic responses. The browser suite includes five local tests.
 
 ## 22. Decisions
 

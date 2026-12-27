@@ -150,6 +150,22 @@ it.each([true, false])(
   },
 );
 
+it.each([true, false])("handles a lost connection, main navigation=%s", async (navigation) => {
+  const { handler, audit, driver, recorder } = await setup();
+  const route = makeRoute(scope[0]!, { isNavigationRequest: () => navigation });
+  route.fetch.mockRejectedValue(Error("socket hang up"));
+  await handler(route as never);
+  expect(route.abort).toHaveBeenCalledOnce();
+  expect(route.fulfill).not.toHaveBeenCalled();
+  expect(audit).toHaveBeenCalledOnce();
+  if (navigation) return await expect(driver.close()).rejects.toThrow("Request failed");
+  const [record] = recorder.finalize().network;
+  expect(record).toMatchObject({ method: "GET", url: scope[0] });
+  expect(record).not.toHaveProperty("status");
+  expect(record).not.toHaveProperty("blocked");
+  await driver.close();
+});
+
 it("passes an event stream only when the redirect guard covers it", async () => {
   const { handler, page } = await setup();
   const request = { resourceType: () => "eventsource" };
@@ -175,6 +191,19 @@ it.each([
   if (allowed) await driver.close();
   else await expect(driver.close()).rejects.toThrow("Navigation outside scope");
 });
+
+it.each(["data:text/html,x", "blob:https://example.test/1", "chrome-error://chromewebdata/"])(
+  "permits %s in a child frame only",
+  async (url) => {
+    for (const main of [false, true]) {
+      const { driver, page } = await setup();
+      const listener = page.on.mock.calls.find(([name]) => name === "framenavigated")![1];
+      listener(Object.assign(main ? mainFrame : {}, { url: () => url }));
+      if (main) await expect(driver.close()).rejects.toThrow("Navigation outside scope");
+      else await driver.close();
+    }
+  },
+);
 
 it("closes the browser after a context failure", async () => {
   const { driver, context, browser } = await setup();

@@ -1,6 +1,13 @@
 import { ContextLog } from "./contexts.js";
 import { SessionGuard } from "./stop.js";
-import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+  type Request,
+} from "playwright";
 import type {
   BudgetSpec,
   ActionRisk,
@@ -90,6 +97,8 @@ export interface DriverOptions {
   recorder: TraceRecorder;
   budget?: BudgetSpec;
   headless?: boolean;
+  /** Saved cookies and local storage, in the Playwright format. */
+  storageState?: Exclude<BrowserContextOptions["storageState"], string>;
   /** Playwright channel (e.g. "chrome") or explicit executable, as fallbacks. */
   channel?: string;
   executablePath?: string;
@@ -139,7 +148,10 @@ export class BrowserDriver {
     const browser = await chromium.launch(launchOpts);
     try {
       guard.assertRunning();
-      const context = await browser.newContext({ serviceWorkers: "block" });
+      const context = await browser.newContext({
+        serviceWorkers: "block",
+        ...(opts.storageState ? { storageState: opts.storageState } : {}),
+      });
       const page = await context.newPage();
 
       page.on("response", (r) => {
@@ -223,15 +235,24 @@ export class BrowserDriver {
             }
           }
         } catch {
-          if (!driver.closing && !page.isClosed()) driver.blockNetwork("Request failed");
+          if (!driver.closing && !page.isClosed()) {
+            if (request.isNavigationRequest() && isMainFrame(request, page))
+              driver.blockNetwork("Request failed");
+            else {
+              // One lost image must not end the attempt. A record without a status shows the loss.
+              opts.recorder.recordNetwork(request.method(), url);
+              driver.auditBlocked("Request failed", url);
+            }
+          }
           await route.abort().catch(() => undefined);
         }
       });
       page.on("framenavigated", (frame) => {
         const url = frame.url();
         if (isEmptyFrame(url) || driver.inScope(url)) return;
-        // Chromium shows this page in a child frame after the driver blocks its request.
-        if (frame !== page.mainFrame() && url.startsWith("chrome-error:")) return;
+        // Chromium shows an error page in a child frame after a blocked or failed request.
+        // A data: or blob: frame holds its own content. The route handler checks its requests.
+        if (frame !== page.mainFrame() && /^(?:chrome-error|data|blob):/.test(url)) return;
         driver.blockNetwork("Navigation outside scope");
       });
       guard.watch(() => driver.halt());

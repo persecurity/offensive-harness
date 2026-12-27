@@ -24,6 +24,11 @@ const out = `http://127.0.0.1:${outside.address().port}/`;
 
 const stream = (path) =>
   `<p id="o">none</p><script>new EventSource("${path}").onmessage=(e)=>{o.textContent=e.data}</script>`;
+/** Content of a local frame that tries each way out of the scope. */
+const escape = (kind) =>
+  `<img src="${out}?d=${kind}-image"><script>fetch("${out}?d=${kind}-fetch").catch(()=>{});` +
+  `new WebSocket("${out.replace("http", "ws")}?d=${kind}-socket");` +
+  `window.open("${out}?d=${kind}-window")</script>`;
 const pages = {
   "/srcdoc": '<p id="o">ok</p><iframe srcdoc="<b>x</b>"></iframe>',
   "/blank": '<p id="o">ok</p><iframe></iframe>',
@@ -31,13 +36,21 @@ const pages = {
   "/frame": `<p id="o">ok</p><iframe src="${out}?d=frame"></iframe>`,
   "/window": `<p id="o">ok</p><script>if(window.open("${out}?d=window")!==null)o.textContent="opened"</script>`,
   "/socket": `<p id="o">ok</p><script>new WebSocket("${out.replace("http", "ws")}?d=socket")</script>`,
+  "/data-frame": `<p id="o">ok</p><iframe src="data:text/html,${encodeURIComponent(escape("data"))}"></iframe>`,
+  "/blob-frame": `<p id="o">ok</p><script>const f=document.createElement("iframe");f.src=URL.createObjectURL(new Blob([${JSON.stringify(escape("blob")).replaceAll("</", "<\\/")}],{type:"text/html"}));document.body.append(f)</script>`,
+  "/lost-image": '<p id="o">ok</p><img src="/lost">',
+  "/lost-fetch":
+    '<p id="o">none</p><script>fetch("/lost").catch(()=>{o.textContent="lost"})</script>',
+  "/lost-page": '<p id="o">ok</p><script>location="/lost"</script>',
   "/leave": `<p id="o">ok</p><script>location="${out}?d=leave"</script>`,
   "/stream": stream("/events"),
   "/stream-redirect": stream("/events-redirect"),
   "/worker-redirect": '<p id="o">ok</p><script>new Worker("/worker.js")</script>',
 };
 const server = createServer((request, response) => {
-  if (request.url === "/events") {
+  if (request.url === "/lost") {
+    request.socket.destroy();
+  } else if (request.url === "/events") {
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.write("data: HELLO\n\n"); // The stream stays open.
   } else if (request.url === "/events-redirect") {
@@ -88,7 +101,8 @@ async function visit(path) {
   }
   await driver.close().catch((err) => (error ??= err.message));
   const blocked = recorder.finalize().network.filter((n) => n.blocked);
-  return { path, text, error, audit, blocked: blocked.map((n) => n.url) };
+  const lost = recorder.finalize().network.filter((n) => n.url.endsWith("/lost"));
+  return { path, text, error, audit, lost, blocked: blocked.map((n) => n.url) };
 }
 
 try {
@@ -110,6 +124,30 @@ try {
     );
     assert.ok(result.audit.length > 0, kind);
   }
+  for (const kind of ["data", "blob"]) {
+    const result = get(`/${kind}-frame`);
+    assert.equal(result.text, "ok", kind);
+    assert.equal(result.error, undefined, kind);
+    for (const way of ["image", "fetch", "socket"])
+      assert.ok(
+        result.blocked.some((url) => url.endsWith(`?d=${kind}-${way}`)),
+        `${kind} ${way}`,
+      );
+  }
+  for (const [path, text] of [
+    ["/lost-image", "ok"],
+    ["/lost-fetch", "lost"],
+  ]) {
+    const result = get(path);
+    assert.equal(result.text, text, path);
+    assert.equal(result.error, undefined, path);
+    assert.match(result.audit[0], /^Request failed: /);
+    assert.equal(result.lost.length, 1, path);
+    assert.equal(result.lost[0].status, undefined);
+  }
+  // Chromium then opens its error page, which can replace the reason.
+  assert.ok(get("/lost-page").error);
+  assert.equal(get("/lost-page").audit[0], "Request failed");
   assert.equal(get("/stream").text, "HELLO");
   assert.equal(get("/stream").error, undefined);
   assert.match(get("/leave").error, /outside scope/);

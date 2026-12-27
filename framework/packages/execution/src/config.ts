@@ -22,6 +22,17 @@ export function resolveRef(fromFile: string, ref: string): string {
   return resolve(dirname(fromFile), ref);
 }
 
+/** Read a Playwright storage state. The error text must not show the file content. */
+export function loadStorageState(path: string) {
+  try {
+    const state = JSON.parse(readFileSync(path, "utf8"));
+    if (!Array.isArray(state.cookies) || !Array.isArray(state.origins)) throw Error();
+    return state as { cookies: []; origins: [] };
+  } catch {
+    throw new Error(`Cannot read a Playwright storage state from ${path}`);
+  }
+}
+
 function loadValidated<S extends z.ZodTypeAny>(path: string, schema: S): z.infer<S> {
   const data = readConfigFile(path);
   const parsed = schema.safeParse(data);

@@ -85,6 +85,10 @@ A page can request an address outside the scope. The driver blocks that request.
 It records the address in the trace and in `audit.jsonl`, and the attempt continues.
 A `networkRequest` check can match the blocked request.
 The attempt stops if the main page itself leaves the scope.
+One lost connection, such as for an image, does not stop the attempt. The trace and `audit.jsonl` record it.
+
+The manifest can log in to the target before the test.
+See [login, reset and markers](SPEC.md#61-login-reset-and-markers).
 
 The driver waits at least 30 seconds for an element.
 Increase `policies.waitFor.timeoutMs` in the SelectorProfile for a slower model.

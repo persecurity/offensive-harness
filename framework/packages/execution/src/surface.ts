@@ -4,8 +4,23 @@ import type { BrowserDriver } from "./driver.js";
 /** Replace `{{key}}` markers in text from a markers map. Unknown markers are left as-is. */
 export function substituteMarkers(text: string, markers: Record<string, string>): string {
   return text.replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (whole, key: string) =>
-    key in markers ? markers[key]! : whole,
+    Object.hasOwn(markers, key) ? markers[key]! : whole,
   );
+}
+
+const MARKER = /\{\{\s*([\w.-]+)\s*\}\}/g;
+
+/** A payload with a missing value tests the wrong text, so stop before the form changes. */
+function render(field: string, text: string, markers: Record<string, string>): string {
+  const missing = [...text.matchAll(MARKER)]
+    .map((match) => match[1]!)
+    .filter((key) => !Object.hasOwn(markers, key));
+  if (missing.length)
+    throw new Error(
+      `Field "${field}" has no value for marker ${[...new Set(missing)].join(", ")}. ` +
+        "Add it to scenario.markers, or set markers: false for literal text.",
+    );
+  return substituteMarkers(text, markers);
 }
 
 export class MaxLenError extends Error {
@@ -28,19 +43,56 @@ export class BrowserFormSurface {
     values: Record<string, string>,
     markers: Record<string, string> = {},
   ): Promise<void> {
+    const ready: { element: string; content: string }[] = [];
     for (const field of this.spec.fields) {
       const raw = values[field.name];
       if (raw === undefined) {
         if (field.required) throw new Error(`Required field "${field.name}" has no value`);
         continue;
       }
-      const content = field.markers ? substituteMarkers(raw, markers) : raw;
+      const content = field.markers ? render(field.name, raw, markers) : raw;
       if (field.maxLen !== undefined && content.length > field.maxLen) {
         throw new MaxLenError(field.name, content.length, field.maxLen);
       }
-      await driver.type(field.element, content);
+      ready.push({ element: field.element, content });
     }
+    for (const { element, content } of ready) await driver.type(element, content);
   }
+}
+
+const NEEDS: Partial<Record<DriverActionStep["action"], ("element" | "value")[]>> = {
+  goto: ["value"],
+  click: ["element"],
+  type: ["element", "value"],
+  clear: ["element"],
+  select: ["element", "value"],
+  press: ["element", "value"],
+  waitFor: ["element"],
+};
+
+/**
+ * Check scripted steps before the browser starts, and read each `$NAME` value from the environment.
+ * The caller must hide the returned secrets in the trace and the audit log.
+ */
+export function prepareSteps(
+  steps: DriverActionStep[],
+  env: Record<string, string | undefined>,
+): { steps: DriverActionStep[]; secrets: string[] } {
+  const secrets: string[] = [];
+  const ready = steps.map((step, index) => {
+    const needs = NEEDS[step.action];
+    if (!needs) throw new Error(`Unsupported step action in script: ${step.action}`);
+    for (const key of needs)
+      if (step[key] === undefined)
+        throw new Error(`Step ${index + 1} (${step.action}) needs "${key}"`);
+    const name = /^\$([A-Za-z_]\w*)$/.exec(step.value ?? "")?.[1];
+    if (!name) return step;
+    const value = env[name];
+    if (!value) throw new Error(`Missing environment variable ${name}`);
+    secrets.push(value);
+    return { ...step, value };
+  });
+  return { steps: ready, secrets };
 }
 
 /** Run a scripted sequence of driver steps (used by auth and reset specs). */

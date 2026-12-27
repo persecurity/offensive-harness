@@ -105,6 +105,63 @@ it("rejects unsafe IDs and symlink run directories", () => {
     expect(() => createAttemptDir(root, { runId, id: "one" } as never)).toThrow();
 });
 
+it.each(["variable", "step", "state"])("stops before launch on a bad login %s", async (problem) => {
+  const { root, config, save } = fixture();
+  config.target.auth =
+    problem === "state"
+      ? { kind: "storageState", storageState: "state.json" }
+      : {
+          kind: "steps",
+          steps: [
+            { action: "type", element: "p", value: problem === "step" ? undefined : "$NO_VAR" },
+          ],
+        };
+  writeFileSync(join(root, "state.json"), "session-hunter2");
+  const result = await runCommand(save());
+  expect(result.failed).toBe(true);
+  expect(launchDriver).not.toHaveBeenCalled();
+  const { error } = read(result.dir, "trace.jsonl");
+  expect(error).toMatch(/NO_VAR|needs "value"|storage state/);
+  expect(error).not.toContain("hunter2");
+});
+
+it("runs login and reset steps before the form", async () => {
+  const { config, save } = fixture();
+  config.target.auth = {
+    kind: "steps",
+    steps: [{ action: "type", element: "login.pass", value: "$HYDRA_TEST_PASS" }],
+  };
+  config.target.reset.steps = [{ action: "click", element: "reset" }];
+  vi.stubEnv("HYDRA_TEST_PASS", "hunter2");
+  const calls: string[] = [];
+  const track = (name: string) => vi.fn(async (element: string) => void calls.push(name + element));
+  vi.mocked(launchDriver).mockResolvedValue({
+    useProfile: vi.fn(),
+    goto: track("goto "),
+    type: track("type "),
+    click: track("click "),
+    waitForElement: vi.fn(),
+    readText: async () => "your login is hunter2",
+    screenshot: vi.fn(),
+    close: vi.fn(),
+  } as never);
+  try {
+    const result = await runCommand(save());
+    expect(calls).toEqual([
+      "goto http://localhost:4173/",
+      "type login.pass",
+      "click reset",
+      "type ticket.subject",
+      "type ticket.body",
+      "click ticket.submit",
+    ]);
+    for (const file of readdirSync(result.dir))
+      expect(readFileSync(join(result.dir, file), "utf8"), file).not.toContain("hunter2");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it("detects a redacted leak and writes no secret to any file", async () => {
   const { root, config, save } = fixture();
   const rubric = join(root, "rubric.json");
