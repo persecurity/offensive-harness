@@ -1,6 +1,7 @@
 # framework/ — Swarm Adversarial Testing Framework (working name: HYDRA)
 
 The design lives in [`SPEC.md`](./SPEC.md). The plan lives in [`ROADMAP.md`](./ROADMAP.md).
+P6 adds [proposals for local fixtures](ROADMAP.md#local-proposal).
 P5 adds [local search and review history](ROADMAP.md#local-indexes).
 P4 adds [human review and retests](ROADMAP.md#human-review-and-retest) to TestTree. See the [evidence example](ROADMAP.md#evidence-example).
 The [local example](ROADMAP.md#local-example) shows the project commands.
@@ -9,6 +10,7 @@ Use Node.js 24 or later.
 ## Packages
 
 - `@hydra/contracts` — zod schemas and JSON Schema for every interface.
+- `@hydra/planning` — requirement analysis and synthetic cases.
 - `@hydra/test-tree` — requirement hierarchy, dependencies and status transitions.
 - `@hydra/parsing` — redacted observations and source references.
 - `@hydra/evidence` — local files, integrity checks and retention.

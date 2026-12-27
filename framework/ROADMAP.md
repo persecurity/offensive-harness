@@ -1,6 +1,6 @@
 # HYDRA roadmap
 
-P4 adds local review, retests and browser control. P5 adds local search and review history.
+P6 adds proposals for local fixtures. P7 will add the web interface and reports.
 The [specification](SPEC.md) defines module boundaries and the state machine.
 
 ## Phases
@@ -14,8 +14,8 @@ The [specification](SPEC.md) defines module boundaries and the state machine.
 | P3 | Implemented | Parsing and a local evidence store | Each observation resolves to a verified source record after restore. |
 | P4 | Implemented | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
 | P5 | Implemented | Typesense and Neo4j | Both indexes support reconstruction from source records. |
-| P6 | Next | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
-| P7 | Planned | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
+| P6 | Implemented | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
+| P7 | Next | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
 
 ## P2 deliverables
 
@@ -84,12 +84,20 @@ The global stop applies to local browser processes that share a control director
 [ADR-0015](adr/0015-local-search.md) defines P5. The CLI rebuilds each index from verified local records.
 The schema export includes `SearchDocument` and `IndexedReview`. SQLite retains schema 2.
 
-## P6 and P7
+## P6 deliverables
 
 | ID | Deliverable | Acceptance check |
 |---|---|---|
 | T6.1 | Requirement proposals | An operator can inspect dependencies before import. |
 | T6.2 | Synthetic local cases | Schema validation rejects incomplete proposals. A proposal never starts a browser. |
+
+[ADR-0016](adr/0016-local-planning.md) defines P6. The CLI reports missing fixtures before proposal generation.
+Import preserves the existing tree format. The operator retains the proposal file with its synthetic examples.
+
+## P7
+
+| ID | Deliverable | Acceptance check |
+|---|---|---|
 | T7.1 | Local monitor and stop control | The interface reports the state of each context after a stop. |
 | T7.2 | Versioned reports | A changed version marks affected reports as stale. |
 
@@ -175,6 +183,21 @@ The CLI uses `http://127.0.0.1:8108`, `bolt://127.0.0.1:7687` and user `neo4j` b
 The variables `TYPESENSE_URL`, `NEO4J_URI` and `NEO4J_USER` override these defaults.
 The CLI reads the process environment. It does not load `.env` automatically.
 The option `--target typesense` or `--target neo4j` limits a rebuild or status check to one service.
+
+## Local proposal
+
+This example requires a build. It uses no external services.
+Choose a new output file. Shell redirection overwrites an existing file.
+
+1. Run `node packages/cli/dist/bin.js plan check examples/plan-brief.yaml`.
+2. Check that `gaps` is empty.
+3. Run `node packages/cli/dist/bin.js plan propose examples/plan-brief.yaml > proposal.json`.
+4. Run `node packages/cli/dist/bin.js plan inspect proposal.json`.
+5. Check the synthetic inputs and expected results.
+6. Verify that only `trim` appears in `eligibleForReady`.
+7. Run `node packages/cli/dist/bin.js plan import proposal.json --db local-plan.sqlite`.
+8. Run `node packages/cli/dist/bin.js tree resume local-review --db local-plan.sqlite`.
+9. Verify that all three leaves have status `planned`.
 
 ## Acceptance checks
 

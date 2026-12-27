@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-const HELP = `hydra — swarm adversarial testing framework (P5)
+const HELP = `hydra — swarm adversarial testing framework (P6)
 
 Usage:
+  hydra plan check|propose <brief.yaml>
+  hydra plan inspect <proposal.json>
+  hydra plan import <proposal.json> --db <file>
   hydra memory preview <runId> --db <file> --project <id>
   hydra memory status|rebuild <runId> --db <file> --project <id> [--target typesense|neo4j|both]
   hydra memory search <runId> <query> --db <file> --project <id> [--history] [--page <n>]
@@ -37,6 +40,11 @@ Notes:
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, sub] = argv;
+  if (cmd === "plan") {
+    const { planCommand } = await import("./plan.js");
+    console.log(JSON.stringify(await planCommand(argv.slice(1)), null, 2));
+    return 0;
+  }
   if (cmd === "memory") {
     const { memoryCommand } = await import("./memory.js");
     console.log(JSON.stringify(await memoryCommand(argv.slice(1)), null, 2));

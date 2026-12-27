@@ -1,8 +1,8 @@
 # HYDRA — Technical specification
 
-Version 0.5 · Single machine · MIT · P5
+Version 0.6 · Single machine · MIT · P6
 
-P5 is the current implementation. Sections marked P6 or later describe planned work.
+P6 is the current implementation. Sections marked P7 or later describe planned work.
 
 ## 1. Overview
 
@@ -15,8 +15,8 @@ The browser runner records individual attempts separately.
 
 Use HYDRA only for systems you own or have written permission to test.
 The operator controls scope, actions and approvals.
-P5 supports local project records and one browser attempt per run command.
-Distributed execution, automatic scheduling and remote workers remain outside P5.
+P6 supports local project records and one browser attempt per run command.
+Distributed execution, automatic scheduling and remote workers remain outside P6.
 
 ### 1.2 Design principles
 
@@ -83,11 +83,12 @@ flowchart LR
   EvidenceStore --> Memory
   Memory --> Typesense
   Memory --> Neo4j
-  Reasoning -. P6 .-> Operator
-  Generation -. P6 .-> Operator
+  CLI --> Reasoning --> Generation --> Proposal
+  Proposal --> Operator
+  Proposal -->|Explicit import| Core
 ```
 
-The solid arrows show current interfaces. The dotted arrows show planned interfaces.
+The operator can inspect a proposal before import.
 The operator imports a saved trace into a running leaf or changes the selection for an existing review.
 The trace and tree must share a run ID. Import never starts a browser or a model.
 
@@ -97,6 +98,9 @@ The trace and tree must share a run ID. Import never starts a browser or a model
 [ADR-0012](adr/0012-judge-raw-input.md) separates raw evaluation from storage.
 [ADR-0013](adr/0013-local-evidence.md) defines evidence identity, migration, review and retention.
 [ADR-0014](adr/0014-versioned-review.md) defines review, retests and browser control.
+
+[ADR-0015](adr/0015-local-search.md) defines the local indexes.
+[ADR-0016](adr/0016-local-planning.md) defines proposals for local fixtures.
 
 ## 4. Tech stack & decisions (ADRs referenced)
 
@@ -346,6 +350,35 @@ Each accepted change increments the revision by one.
 Subscribers receive independent copies after the transaction commits.
 The bus serves one store instance. Other processes read history after their last revision.
 The audit log for browser actions remains separate.
+
+### 9.4 Proposals for local fixtures (P6)
+
+The `PlanBrief` contract requires a run ID, a root and at least one requirement.
+Each requirement has an ID, text, optional dependencies and an optional fixture name.
+The analysis creates one leaf per requirement and preserves the declared dependencies.
+The TestTree checks reject duplicate IDs, unknown references, group dependencies and cycles.
+The analysis lists leaf IDs without fixtures in `gaps`. This measures case coverage before execution.
+
+Generation requires a fixture for each leaf. It produces a version 1 `PlanProposal` with a `TestPlan` and synthetic cases.
+Each `SyntheticCase` has a leaf ID, fixture name, input and expected text.
+The templates use fixed synthetic data.
+
+| Fixture | Example | Expected result |
+|---|---|---|
+| `trim-text` | Text with spaces at both ends | Text without the outer spaces |
+| `mask-email` | An address under `example.invalid` | Three asterisks replace the username |
+| `count-rows` | Two lines of text | The string `2` |
+
+The schema export covers field types and required fields.
+Runtime checks also enforce graph rules, one case per leaf and exact template values.
+The CLI rejects requirements that match the redaction rules.
+The operator checks whether each fixture fits its requirement.
+
+Inspection returns the proposal, dependencies and `eligibleForReady`.
+This list contains the leaves without dependencies. All leaves retain the initial `planned` status at import.
+Import repeats validation before it opens SQLite. It creates a new run through `TreeStore.create`.
+The database stores only the plan. The proposal file retains the cases.
+No proposal command starts a browser, calls a model or creates test results.
 
 ## 10. Checkpoints and recovery
 
@@ -711,6 +744,19 @@ The default target includes both services. Each service reports `missing`, `stal
 Search returns up to 50 records per page. Page numbers start at 1.
 The `--history` option includes earlier versions. The reviews command returns all linked decisions in revision order.
 
+### 17.4 Proposal commands
+
+```text
+hydra plan check <brief.yaml>
+hydra plan propose <brief.yaml>
+hydra plan inspect <proposal.json>
+hydra plan import <proposal.json> --db <file>
+```
+
+The first three commands write JSON to standard output. They require no database.
+Only import accepts `--db`. It rejects an existing run ID.
+The [local example](ROADMAP.md#local-proposal) shows the complete procedure.
+
 ## 18. Configuration & secrets
 
 - **All secrets from environment** (`OPENROUTER_API_KEY`, target-app credentials, SMTP creds).
@@ -724,11 +770,12 @@ The `--history` option includes earlier versions. The reviews command returns al
 | Package | Responsibility |
 |---|---|
 | `@hydra/contracts` | Zod contracts and JSON Schema export |
+| `@hydra/planning` | Requirement analysis, synthetic cases and proposal validation |
 | `@hydra/test-tree` | Graph validation, transitions and coverage |
 | `@hydra/core` | SQLite transactions, checkpoints, event bus and replay |
 | `@hydra/execution` | Policy checks, Playwright and trace capture |
 | `@hydra/judge` | Deterministic assessment and optional OpenRouter evaluation |
-| `@hydra/cli` | Browser, tree, evidence, review, index and control commands |
+| `@hydra/cli` | Plan, browser, tree, evidence, review, index and control commands |
 | `@hydra/memory` | Verified projections, Typesense search and Neo4j review history |
 | `@hydra/parsing` | Redaction, source selection and observation identity |
 | `@hydra/evidence` | Artifact storage, metadata index, verification and retention |
@@ -749,6 +796,7 @@ The CLI tests use temporary databases and synthetic data.
 P3 tests cover migration, interrupted publication, duplicate content, historical references, corrupt files and archive restore.
 P4 tests cover evidence quality, conflicts, review history, retests, model telemetry and provider errors.
 P5 tests cover stable IDs, restore, retests, partial imports, graph rollback and project isolation.
+P6 tests cover gaps, template validation, dependencies, module isolation and import across CLI processes.
 The provider tests use synthetic responses. CI runs three local browser tests, including a separate stop process.
 
 ## 22. Decisions

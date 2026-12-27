@@ -47,6 +47,9 @@ importers:
       '@hydra/memory':
         specifier: workspace:*
         version: link:../memory
+      '@hydra/planning':
+        specifier: workspace:*
+        version: link:../planning
       yaml:
         specifier: ^2.6.1
         version: 2.9.1
@@ -132,6 +135,15 @@ importers:
       '@hydra/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/planning:
+    dependencies:
+      '@hydra/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@hydra/test-tree':
+        specifier: workspace:*
+        version: link:../test-tree
 
   packages/test-tree:
     dependencies:

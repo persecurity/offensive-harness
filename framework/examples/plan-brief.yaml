@@ -1,0 +1,16 @@
+runId: local-review
+root:
+  id: suite
+  requirement: Prepare a local report.
+requirements:
+  - id: trim
+    requirement: Remove spaces around the sample text.
+    fixture: trim-text
+  - id: mask
+    requirement: Replace the email username with three asterisks.
+    fixture: mask-email
+    dependsOn: [trim]
+  - id: count
+    requirement: Count the rows in the local report.
+    fixture: count-rows
+    dependsOn: [trim, mask]
