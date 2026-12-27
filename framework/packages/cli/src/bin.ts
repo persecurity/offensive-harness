@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-const HELP = `hydra — swarm adversarial testing framework (P7)
+const HELP = `HYDRA — swarm adversarial testing framework (P7)
 
 Usage:
   hydra monitor <runId> --db <file> [--report <snapshot.json>] [--port <port>]
