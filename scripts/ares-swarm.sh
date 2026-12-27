@@ -5,19 +5,17 @@
 #   ares worker                    (role via ARES_WORKER_ROLE / ARES_ROLE)
 #   ares config validate --config  (also ARES_CONFIG)
 #   ares --redis-url / ARES_REDIS_URL
-#   ares --env-file
 #   ares ops submit|inject-credential|loot|report
 set -euo pipefail
+umask 077
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 ARES_DIR="${ARES_DIR:-$ROOT/ares}"
-ARES_CONFIG="${ARES_CONFIG:-$ARES_DIR/ares.local.yaml}"
 ARES_ENV_FILE="${ARES_ENV_FILE:-$ARES_DIR/.env}"
 ARES_ENV_EXAMPLE="${ARES_ENV_EXAMPLE:-$ARES_DIR/.env.example}"
 ARES_COMPOSE_FILE="${ARES_COMPOSE_FILE:-$ARES_DIR/docker-compose.yml}"
 ARES_RUNTIME_DIR="${ARES_RUNTIME_DIR:-$ARES_DIR/runtime}"
 ARES_BIN="${ARES_BIN:-ares}"
-ARES_REDIS_URL="${ARES_REDIS_URL:-redis://127.0.0.1:6379/0}"
 ARES_SKIP_DOCKER="${ARES_SKIP_DOCKER:-0}"
 
 # Seven Red Team worker roles from ares config validate expected_roles
@@ -56,24 +54,34 @@ load_env_file() {
     line="${line%$'\r'}"
     [[ -z "$line" || "$line" == \#* ]] && continue
     [[ "$line" == export\ * ]] && line="${line#export }"
+    [[ "$line" == *=* ]] || { echo "Invalid .env assignment" >&2; return 2; }
     key="${line%%=*}"
     value="${line#*=}"
-    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
-    value="${value%\"}"
-    value="${value#\"}"
-    value="${value%\'}"
-    value="${value#\'}"
-    printf -v "$key" '%s' "$value"
-    export "$key"
+    case "$key" in
+      ARES_REDIS_URL|ARES_CONFIG|OPENAI_API_KEY|ANTHROPIC_API_KEY|OLLAMA_BASE_URL|\
+      ARES_LLM_MODEL|ARES_MAX_CONCURRENT_TASKS|ARES_MAX_TASKS_PER_ROLE|\
+      ARES_WORKER_MODE|ARES_NATS_URL|ARES_OPERATION_ID|ARES_TARGET_DOMAIN|ARES_TARGET_IPS) ;;
+      *) echo "Unsupported .env key" >&2; return 2 ;;
+    esac
+    case "$value" in
+      \"*\"|\'*\') value="${value:1:-1}" ;;
+      \"*|\'*) echo "Unclosed .env quote" >&2; return 2 ;;
+    esac
+    if [[ ! -v "$key" ]]; then
+      export "$key=$value"
+    fi
   done < "$file"
 }
 
 load_env() {
   load_env_file "$ARES_ENV_FILE"
   ARES_CONFIG="${ARES_CONFIG:-$ARES_DIR/ares.local.yaml}"
-  ARES_BIN="${ARES_BIN:-ares}"
   ARES_REDIS_URL="${ARES_REDIS_URL:-redis://127.0.0.1:6379/0}"
-  ARES_RUNTIME_DIR="${ARES_RUNTIME_DIR:-$ARES_DIR/runtime}"
+  if [[ ! "$ARES_REDIS_URL" =~ ^redis://127\.0\.0\.1:([1-9][0-9]{0,4})(/[0-9]+)?$ ]] ||
+     (( BASH_REMATCH[1] > 65535 )); then
+    echo "Expected a loopback Redis URL without credentials" >&2
+    return 2
+  fi
 }
 
 resolve_ares_bin() {
@@ -81,7 +89,7 @@ resolve_ares_bin() {
     [[ -x "$ARES_BIN" ]] && { printf '%s\n' "$ARES_BIN"; return 0; }
     return 1
   fi
-  if [[ -x "$ARES_BIN" ]]; then
+  if [[ -f "$ARES_BIN" && -x "$ARES_BIN" ]]; then
     printf '%s\n' "$(cd -- "$(dirname -- "$ARES_BIN")" && pwd)/$(basename -- "$ARES_BIN")"
     return 0
   fi
@@ -96,7 +104,6 @@ ares_cmd() {
   }
   local extra=()
   [[ -n "${ARES_REDIS_URL:-}" ]] && extra+=(--redis-url "$ARES_REDIS_URL")
-  [[ -f "$ARES_ENV_FILE" ]] && extra+=(--env-file "$ARES_ENV_FILE")
   "$bin" "${extra[@]}" "$@"
 }
 
@@ -140,39 +147,30 @@ PY
 }
 
 ensure_runtime() {
-  mkdir -p -- "$ARES_RUNTIME_DIR/logs" "$ARES_RUNTIME_DIR/pids"
+  local dir
+  for dir in "$ARES_RUNTIME_DIR" "$ARES_RUNTIME_DIR/logs" "$ARES_RUNTIME_DIR/pids"; do
+    [[ ! -L "$dir" ]] || return 1
+    mkdir -p -- "$dir"
+    [[ -O "$dir" && "$(stat -c %a -- "$dir")" == 700 ]] || {
+      echo "Runtime directories must be private and owned by this user" >&2
+      return 1
+    }
+  done
+}
+
+lock_runtime() {
+  exec 9< "$ARES_RUNTIME_DIR/pids"
+  flock -n 9 || { echo "Runtime is busy" >&2; return 1; }
 }
 
 pid_file() {
   printf '%s/pids/%s.pid' "$ARES_RUNTIME_DIR" "$1"
 }
 
-is_running_pid() {
-  local pid="$1"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  kill -0 "$pid" 2>/dev/null
-}
-
-read_pid() {
-  local file="$1"
-  [[ -f "$file" ]] || return 1
-  local pid
-  pid="$(tr -d '[:space:]' < "$file")"
-  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  printf '%s\n' "$pid"
-}
-
-clean_stale_pid() {
-  local name="$1"
-  local file
-  file="$(pid_file "$name")"
-  local pid
-  if pid="$(read_pid "$file" 2>/dev/null)"; then
-    if is_running_pid "$pid"; then
-      return 0
-    fi
-  fi
-  rm -f -- "$file"
+guard_process() {
+  local file="$2"
+  [[ -f "$file" && ! -L "$file" && -O "$file" ]] || return 2
+  python3 -I "$ROOT/scripts/guard_process.py" "$1" < "$file"
 }
 
 role_is_valid() {
@@ -185,15 +183,16 @@ role_is_valid() {
 }
 
 parse_roles() {
-  local spec="${1:-all}"
+  local spec="$1"
+  [[ -n "$spec" && "$spec" != *$'\n'* ]] || return 2
   SELECTED_ROLES=()
   if [[ "$spec" == "all" ]]; then
     SELECTED_ROLES=("${RED_ROLES[@]}")
     return 0
   fi
-  local raw IFS=,
-  # shellcheck disable=SC2206
-  local parts=($spec)
+  local IFS=,
+  local -a parts
+  read -r -a parts <<< "$spec"
   local item seen=""
   for item in "${parts[@]}"; do
     item="${item// /}"
@@ -310,7 +309,7 @@ ensure_redis() {
     return 1
   fi
   echo "Starting Redis via docker compose ($ARES_COMPOSE_FILE)"
-  docker compose -f "$ARES_COMPOSE_FILE" up -d
+  docker compose --env-file /dev/null -f "$ARES_COMPOSE_FILE" up -d
   local i
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     if redis_ping; then
@@ -327,24 +326,47 @@ launch_process() {
   local name="$1"
   shift
   ensure_runtime
-  clean_stale_pid "$name"
-  local pf logf
+  local pf logf pid token
   pf="$(pid_file "$name")"
   logf="$ARES_RUNTIME_DIR/logs/${name}.log"
-  if [[ -f "$pf" ]] && is_running_pid "$(read_pid "$pf")"; then
-    echo "already running: $name pid=$(read_pid "$pf")"
-    return 0
+  if [[ -e "$pf" || -L "$pf" ]]; then
+    if pid="$(guard_process check "$pf")"; then
+      echo "already running: $name pid=$pid"
+      return 0
+    fi
+    echo "Refusing to overwrite an existing PID record" >&2
+    return 1
   fi
-  nohup "$@" >>"$logf" 2>&1 &
-  local pid=$!
-  printf '%s\n' "$pid" >"$pf"
+  [[ ! -L "$logf" ]] || return 1
+  token="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
+  (set -C; : > "$pf") || return 1
+  WRAPPER_INSTANCE="$token" nohup "$@" 9<&- >>"$logf" 2>&1 &
+  pid=$!
+  new_records+=("$pf")
+  printf '%s %s\n' "$pid" "$token" >"$pf"
   sleep 0.1
-  if ! is_running_pid "$pid"; then
-    echo "failed to start $name (see $logf)" >&2
-    rm -f -- "$pf"
+  if ! guard_process check "$pf" >/dev/null; then
+    echo "failed to verify $name (see $logf)" >&2
     return 1
   fi
   echo "started $name pid=$pid log=$logf"
+}
+
+remove_record() {
+  local rc=0
+  guard_process stop "$1" || rc=$?
+  if (( rc != 0 && rc != 3 )); then
+    echo "Cannot verify ownership or termination. Retained $1" >&2
+    return 1
+  fi
+  rm -f -- "$1"
+}
+
+rollback_start() {
+  local pf
+  for pf in "${new_records[@]}"; do
+    remove_record "$pf" || true
+  done
 }
 
 cmd_start() {
@@ -398,46 +420,32 @@ cmd_start() {
   fi
 
   ARES_CONFIG="$ARES_CONFIG" "$bin" config validate --config "$ARES_CONFIG"
-  ensure_redis
   ensure_runtime
+  lock_runtime
+  ensure_redis
 
   export ARES_CONFIG ARES_REDIS_URL REDIS_URL="$ARES_REDIS_URL"
+  new_records=()
+  trap rollback_start EXIT
+  trap 'exit 1' INT TERM HUP
   launch_process orchestrator env ARES_CONFIG="$ARES_CONFIG" ARES_REDIS_URL="$ARES_REDIS_URL" REDIS_URL="$ARES_REDIS_URL" "$bin" orchestrator
   local role
   for role in "${SELECTED_ROLES[@]}"; do
     launch_process "worker-${role}" env ARES_CONFIG="$ARES_CONFIG" ARES_REDIS_URL="$ARES_REDIS_URL" REDIS_URL="$ARES_REDIS_URL" ARES_WORKER_ROLE="$role" "$bin" worker
   done
   cmd_status
+  trap - EXIT INT TERM HUP
 }
 
 cmd_stop() {
-  load_env
   ensure_runtime
-  local stopped=0 stale=0
-  local file name pid
+  lock_runtime
+  local file failed=0
   shopt -s nullglob
   for file in "$ARES_RUNTIME_DIR"/pids/*.pid; do
-    name="$(basename -- "$file" .pid)"
-    if pid="$(read_pid "$file" 2>/dev/null)" && is_running_pid "$pid"; then
-      kill "$pid" 2>/dev/null || true
-      local i
-      for i in 1 2 3 4 5 6 7 8 9 10; do
-        is_running_pid "$pid" || break
-        sleep 0.2
-      done
-      if is_running_pid "$pid"; then
-        kill -9 "$pid" 2>/dev/null || true
-      fi
-      echo "stopped $name pid=$pid"
-      stopped=$((stopped + 1))
-    else
-      echo "stale pid file: $name"
-      stale=$((stale + 1))
-    fi
-    rm -f -- "$file"
+    remove_record "$file" || failed=1
   done
-  shopt -u nullglob
-  echo "stop: $stopped stopped, $stale stale pid file(s) removed"
+  return "$failed"
 }
 
 cmd_status() {
@@ -456,7 +464,7 @@ cmd_status() {
   local name file pid
   for name in "${names[@]}"; do
     file="$(pid_file "$name")"
-    if pid="$(read_pid "$file" 2>/dev/null)" && is_running_pid "$pid"; then
+    if pid="$(guard_process check "$file")"; then
       echo "$name: running pid=$pid"
     elif [[ -f "$file" ]]; then
       echo "$name: stale pid file"

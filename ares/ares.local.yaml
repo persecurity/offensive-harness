@@ -24,14 +24,6 @@
 # plus OLLAMA_BASE_URL. For a local vLLM OpenAI-compat server, set
 # OLLAMA_BASE_URL to the host (no /v1) and use agents.*.model: "ollama/<served>".
 #
-# Optional YAML keys below are scraped by Ares' Proxmox Taskfile into
-# OPENAI_BASE_URL / OLLAMA_BASE_URL; they are NOT AresConfig struct fields
-# (serde ignores unknown keys). Keep them commented unless you run that Taskfile.
-#
-# llm:
-#   openai_base_url: "https://openrouter.ai/api/v1"   # Taskfile-only; Rust ignores
-#   openai_base_url: "http://127.0.0.1:8000/v1"       # local vLLM / llama-server
-#   ollama_base_url: "http://127.0.0.1:11434"         # local Ollama
 
 operation:
   name: "ares-local-ad"

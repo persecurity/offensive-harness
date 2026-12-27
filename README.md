@@ -115,9 +115,22 @@ LLM prefixes come from `ares-llm` `create_provider`: `openai/<model>` (and
 `anthropic/<model>`. Current Rust does **not** read `OPENAI_BASE_URL`; local vLLM uses
 the `ollama/` prefix. See comments in `ares/ares.local.yaml`.
 
-**Disable / revert:** `scripts/ares-swarm.sh stop`, `docker compose -f ares/docker-compose.yml down`,
-delete or leave unused `ares/`, `scripts/ares-swarm.sh`, and `skills/ares-ad-swarm/`.
-HexStrike and Strix paths are untouched.
+**Host safety**
+
+The wrapper requires Linux pidfds, `flock`, Python 3.9 or later, and private runtime directories with mode `0700`.
+Exported values take precedence over `ares/.env`. The file accepts only the settings in the example.
+Set `ARES_BIN` only in the shell. Redis URLs must use `127.0.0.1` without credentials.
+The default models can send data to external providers. The Rust provider ignores `ARES_MODEL_FOR_*`.
+
+**Disable or revert**
+
+1. Run `scripts/ares-swarm.sh stop`.
+2. Check any retained PID records manually. The wrapper refuses legacy records without proof of ownership.
+3. Confirm that no process still uses the runtime directory.
+4. Run `docker compose --env-file /dev/null -f ares/docker-compose.yml down` for the local container.
+5. Protect or securely remove local secrets, logs and runtime files before you remove the ignore rules.
+6. Revert the integration commits, including the safety fixes, in reverse order.
+7. Check the diff against the pre-integration revision. Include `.gitignore`, this README, the tests, both scripts, the skill and `ares/`.
 
 ## Author
 

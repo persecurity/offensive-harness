@@ -1,6 +1,7 @@
 """Tests for the optional local Ares AD swarm integration."""
 from __future__ import annotations
 
+import fcntl
 import importlib.util
 import os
 from pathlib import Path
@@ -31,13 +32,7 @@ RED_ROLES = (
 )
 REQUIRED_ENV_KEYS = (
     "ARES_REDIS_URL",
-    "ARES_CONFIG",
-    "ARES_BIN",
-    "OPENAI_BASE_URL",
     "OPENAI_API_KEY",
-    "ARES_LLM_MODEL",
-    "ARES_MODEL_FOR_RECON",
-    "ARES_MODEL_FOR_CRACKER",
     "ARES_MAX_CONCURRENT_TASKS",
     "ARES_MAX_TASKS_PER_ROLE",
 )
@@ -176,6 +171,7 @@ class AresConfigTests(unittest.TestCase):
 
     def test_env_example_keys_and_placeholders(self):
         text = ARES_ENV_EXAMPLE.read_text()
+        self.assertNotRegex(text, r"(?m)^(OPENAI_BASE_URL|ARES_MODEL_FOR_\w+|ARES_BIN)=")
         for key in REQUIRED_ENV_KEYS:
             self.assertRegex(text, rf"(?m)^{key}=")
         self.assertIn("ARES_REDIS_URL=redis://127.0.0.1:6379/0", text)
@@ -256,6 +252,83 @@ class AresSwarmScriptTests(unittest.TestCase):
         env["ARES_REDIS_URL"] = f"redis://127.0.0.1:{server.port}/0"
         return env
 
+    def test_unsafe_env(self):
+        for line in ("PATH=/tmp", "BASH_ENV=file", "ARES_BIN=other", "OPENAI_API_KEY",
+                     'OPENAI_API_KEY="unfinished', "OPENAI_BASE_URL=ignored"):
+            with self.subTest(line=line):
+                self.env_file.write_text(line)
+                result = run_script(["start", "--dry-run"], env=self.base_env)
+                self.assertEqual(result.returncode, 2)
+
+    def test_literal_env(self):
+        marker = self.root / "unexpected"
+        self.env_file.write_text(f'OPENAI_API_KEY="$(touch {marker}) # a=b"')
+        result = run_script(["start", "--dry-run"], env=self.base_env)
+        self.assertEqual(result.returncode, 0)
+        self.assertFalse(marker.exists())
+
+    def test_redis_secrets(self):
+        env = dict(self.base_env, ARES_REDIS_URL="redis://user:dummy-secret@127.0.0.1:6379/0")
+        for args in (["doctor"], ["start", "--dry-run"], ["status"]):
+            result = run_script(args, env=env)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("dummy-secret", result.stdout + result.stderr)
+        self.assertFalse(self.log.exists())
+
+    def test_stop_refuses_unrelated_process(self):
+        child = subprocess.Popen(["sleep", "30"])
+        try:
+            folder = self.runtime / "pids"
+            self.runtime.mkdir(mode=0o700)
+            folder.mkdir(mode=0o700)
+            record = folder / "orchestrator.pid"
+            for value in ("0", "1", "invalid", str(child.pid), f"{child.pid} " + "a"*32):
+                record.write_text(value + "\n")
+                result = run_script(["stop"], env=self.base_env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(record.exists())
+                self.assertIsNone(child.poll())
+        finally:
+            child.terminate()
+            child.wait()
+
+    def test_busy_runtime(self):
+        self.runtime.mkdir(mode=0o700)
+        folder = self.runtime / "pids"
+        folder.mkdir(mode=0o700)
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            result = run_script(["stop"], env=self.base_env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Runtime is busy", result.stderr)
+        finally:
+            os.close(fd)
+
+    def test_partial_failure_cleanup(self):
+        server = PingRedis()
+        self.addCleanup(server.close)
+        self.mock.write_text(MOCK_ARES.replace("orchestrator|worker)", "worker) exit 1 ;;\n  orchestrator)"))
+        result = run_script(["start", "--roles", "recon"], env=self.env_with_redis(server))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("started orchestrator", result.stdout)
+        self.assertEqual(list((self.runtime / "pids").iterdir()), [])
+
+    def test_unreachable_redis(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            env = dict(self.base_env, ARES_REDIS_URL=f"redis://127.0.0.1:{sock.getsockname()[1]}/0")
+            result = run_script(["start"], env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Redis not reachable", result.stderr)
+        self.assertFalse(list(self.runtime.rglob("*.pid")))
+
+    def test_missing_binary(self):
+        env = dict(self.base_env, ARES_BIN=str(self.root / "absent"))
+        result = run_script(["start", "--dry-run"], env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("binary not found", result.stderr)
+
     def test_help(self):
         result = run_script(["--help"])
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -310,8 +383,8 @@ class AresSwarmScriptTests(unittest.TestCase):
         self.assertTrue(recon.is_file())
         self.assertTrue(cracker.is_file())
         self.assertFalse(lateral.exists())
-        orch_pid = int(orch.read_text().strip())
-        recon_pid = int(recon.read_text().strip())
+        orch_pid = int(orch.read_text().split()[0])
+        recon_pid = int(recon.read_text().split()[0])
         self.assertTrue(Path(f"/proc/{orch_pid}").exists())
         self.assertTrue(Path(f"/proc/{recon_pid}").exists())
         status = run_script(["status"], env=env)

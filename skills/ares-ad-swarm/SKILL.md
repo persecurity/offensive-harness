@@ -58,10 +58,10 @@ scripts/ares-swarm.sh stop
 
 `submit` maps to `ares ops submit <target> <domain> --ips ... --username ... --password ...`.
 `inject-credential` maps to `ares ops inject-credential <operation_id> <username> <password> --domain ...`.
-The wrapper loads `ares/.env`, `ARES_REDIS_URL`, and `ARES_CONFIG` and passes `--env-file` / `--redis-url`.
+The wrapper loads `ares/.env`, `ARES_REDIS_URL`, and `ARES_CONFIG` and rejects Redis URLs with credentials.
 
 `ares orchestrator` requires `ARES_OPERATION_ID` (plain id or JSON payload). Set it in `ares/.env` after submit, or export it before `start`.
 
 ## Disable / revert
 
-Stop the swarm (`scripts/ares-swarm.sh stop`), `docker compose -f ares/docker-compose.yml down`, and omit this skill. Revert the integration by dropping the `ares/` tree, `scripts/ares-swarm.sh`, `skills/ares-ad-swarm/`, and the README section; HexStrike and Strix are unchanged.
+Follow the disable and revert procedure in the repository README.
