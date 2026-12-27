@@ -43,6 +43,10 @@ export class TraceRecorder {
     private readonly rules: RedactionRule[] = DEFAULT_REDACTION_RULES,
   ) {}
 
+  get contextIds() {
+    return { runId: this.ids.runId, attemptId: this.ids.attemptId };
+  }
+
   private clean(text: string | undefined): string | undefined {
     return text === undefined ? undefined : redact(text, this.rules);
   }
@@ -57,7 +61,11 @@ export class TraceRecorder {
   }
 
   recordSnapshot(html: string, text: string): void {
-    this.snapshots.push({ at: now(), html: redact(html, this.rules), text: redact(text, this.rules) });
+    this.snapshots.push({
+      at: now(),
+      html: redact(html, this.rules),
+      text: redact(text, this.rules),
+    });
   }
 
   addScreenshot(path: string): void {

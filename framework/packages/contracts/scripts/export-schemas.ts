@@ -35,6 +35,7 @@ const schemas: Record<string, unknown> = {
   PlanBrief: C.PlanBrief,
   SyntheticCase: C.SyntheticCase,
   PlanProposal: C.PlanProposal,
+  ReviewReport: C.ReviewReport,
 };
 
 const outDir = resolve(process.cwd(), "schemas");

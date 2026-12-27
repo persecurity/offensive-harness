@@ -1,3 +1,7 @@
+import process from "node:process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 // Real browser checks on a local server. Run after `pnpm build`:
 //   node packages/execution/test/pages.browser.mjs
 import console from "node:console";
@@ -7,6 +11,8 @@ import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DenyAllGate, TraceRecorder, launchDriver } from "../dist/index.js";
 
+const controls = mkdtempSync(join(tmpdir(), "page-contexts-"));
+process.env.HYDRA_CONTROL_DIR = controls;
 const outsideHits = [];
 const outside = createServer((request, response) => {
   outsideHits.push(request.url);
@@ -23,7 +29,7 @@ const pages = {
   "/blank": '<p id="o">ok</p><iframe></iframe>',
   "/image": `<p id="o">ok</p><script>new Image().src="${out}?d=image"</script>`,
   "/frame": `<p id="o">ok</p><iframe src="${out}?d=frame"></iframe>`,
-  "/window": `<p id="o">ok</p><script>window.open("${out}?d=window")</script>`,
+  "/window": `<p id="o">ok</p><script>if(window.open("${out}?d=window")!==null)o.textContent="opened"</script>`,
   "/socket": `<p id="o">ok</p><script>new WebSocket("${out.replace("http", "ws")}?d=socket")</script>`,
   "/leave": `<p id="o">ok</p><script>location="${out}?d=leave"</script>`,
   "/stream": stream("/events"),
@@ -116,4 +122,5 @@ try {
   server.close();
   outside.closeAllConnections();
   outside.close();
+  rmSync(controls, { recursive: true, force: true });
 }

@@ -1,6 +1,6 @@
 # HYDRA roadmap
 
-P6 adds proposals for local fixtures. P7 will add the web interface and reports.
+P7 adds a local web monitor, browser stop controls and versioned review reports.
 The [specification](SPEC.md) defines module boundaries and the state machine.
 
 ## Phases
@@ -15,7 +15,7 @@ The [specification](SPEC.md) defines module boundaries and the state machine.
 | P4 | Implemented | Evaluation, review and retests | A human reviews a specific evidence version. Changes mark prior decisions as stale. |
 | P5 | Implemented | Typesense and Neo4j | Both indexes support reconstruction from source records. |
 | P6 | Implemented | Reasoning and generation for local fixtures | An operator can inspect a proposed plan before import. |
-| P7 | Next | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
+| P7 | Implemented | Web interface, monitoring and reports | Each report links to versioned evidence and flags stale decisions and reports. |
 
 ## P2 deliverables
 
@@ -94,15 +94,16 @@ The schema export includes `SearchDocument` and `IndexedReview`. SQLite retains 
 [ADR-0016](adr/0016-local-planning.md) defines P6. The CLI reports missing fixtures before proposal generation.
 Import preserves the existing tree format. The operator retains the proposal file with its synthetic examples.
 
-## P7
+## P7 deliverables
 
 | ID | Deliverable | Acceptance check |
 |---|---|---|
 | T7.1 | Local monitor and stop control | The interface reports the state of each context after a stop. |
 | T7.2 | Versioned reports | A changed version marks affected reports as stale. |
 
-P5 search and P7 reports will use the same source records.
-P7 will compare each report’s evidence versions with the current versions before display or export.
+[ADR-0017](adr/0017-local-monitor-and-reports.md) defines P7. The monitor separates the stop marker from each context state.
+Reports use SQLite and the evidence directory directly. Each comparison checks current versions and review status.
+The CLI and monitor support JSON, Markdown and HTML exports.
 Remote archives remain optional future work.
 
 ## Local example
@@ -199,6 +200,28 @@ Choose a new output file. Shell redirection overwrites an existing file.
 8. Run `node packages/cli/dist/bin.js tree resume local-review --db local-plan.sqlite`.
 9. Verify that all three leaves have status `planned`.
 
+## Local monitor and reports
+
+Continue from the local proposal example. Use new file names for the snapshot and export.
+Keep the monitor URL private. The stop button affects all runs that share the control directory.
+
+1. Run `node packages/cli/dist/bin.js report create local-review --db local-plan.sqlite --out snapshot.json`.
+2. Run `node packages/cli/dist/bin.js report show snapshot.json --db local-plan.sqlite`.
+3. Check that the status is `current`.
+4. Run `node packages/cli/dist/bin.js monitor local-review --db local-plan.sqlite --report snapshot.json`.
+5. Open the URL from the terminal.
+6. Inspect the context table and the three leaves.
+7. Save `{"nodeId":"trim","status":"ready"}` in a new file named `ready.json`.
+8. Run `node packages/cli/dist/bin.js tree update local-review ready.json --revision 1 --db local-plan.sqlite` in another terminal.
+9. Check that the monitor reports `stale` and lists `trim` within the next refresh period.
+10. Run `node packages/cli/dist/bin.js report export snapshot.json --db local-plan.sqlite --format html --out review.html`.
+11. Check the revision and status in `review.html`.
+12. Press Ctrl+C in the monitor terminal.
+
+The monitor captures a new snapshot at startup if you omit `--report`.
+The [evidence example](#evidence-example) supplies a run with evidence references.
+Use `hydra evidence read <runId> <evidenceId> --db <file>` to inspect a referenced record.
+
 ## Acceptance checks
 
 1. Run `pnpm typecheck`.
@@ -208,6 +231,7 @@ Choose a new output file. Shell redirection overwrites an existing file.
 5. Run `node packages/execution/test/scope.browser.mjs` after a build.
 6. Run `node packages/execution/test/pages.browser.mjs` after a build.
 7. Run `node packages/execution/test/stop.browser.mjs` after a build.
-8. Run `pnpm test:memory` after a build with Docker available.
+8. Run `node packages/execution/test/monitor.browser.mjs` after a build.
+9. Run `pnpm test:memory` after a build with Docker available.
 
 Each new phase requires regression tests, an updated specification and decision records for architecture changes.

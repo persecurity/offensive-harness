@@ -1,9 +1,19 @@
+import { afterAll } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { it, expect, vi } from "vitest";
 import { chromium, type Route } from "playwright";
 import { BrowserDriver, inScope, type DriverOptions } from "../src/driver.js";
 import { TraceRecorder } from "../src/trace.js";
 
 vi.mock("playwright", () => ({ chromium: { launch: vi.fn() } }));
+const controls = mkdtempSync(join(tmpdir(), "policy-contexts-"));
+vi.stubEnv("HYDRA_CONTROL_DIR", controls);
+afterAll(() => {
+  vi.unstubAllEnvs();
+  rmSync(controls, { recursive: true, force: true });
+});
 const mainFrame = {};
 const scope = ["https://example.test/app/"];
 it.each([
@@ -31,12 +41,14 @@ async function setup(extra: Partial<DriverOptions> = {}) {
     newPage: async () => page,
     newCDPSession: async () => ({ on: vi.fn(), send: vi.fn() }),
     routeWebSocket: vi.fn(),
+    exposeBinding: vi.fn(),
+    addInitScript: vi.fn(),
     route: async (_: string, h: typeof handler) => {
       handler = h;
     },
     close: vi.fn(),
   };
-  const browser = { newContext: async () => context, close: vi.fn() };
+  const browser = { once: vi.fn(), newContext: async () => context, close: vi.fn() };
   vi.mocked(chromium.launch).mockResolvedValue(browser as never);
   const audit = vi.fn();
   const recorder = new TraceRecorder({

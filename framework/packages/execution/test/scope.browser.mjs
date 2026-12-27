@@ -1,3 +1,4 @@
+import process from "node:process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +25,7 @@ const server = createServer((request, response) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const dir = mkdtempSync(join(tmpdir(), "scope-test-"));
+process.env.HYDRA_CONTROL_DIR = dir;
 const base = `http://127.0.0.1:${server.address().port}/allowed/`;
 try {
   const driver = await launchDriver({

@@ -136,6 +136,7 @@ export async function runCommand(
       audit,
       scope: manifest.rules.scope,
       pacing: manifest.behavior.pacing,
+      budget: manifest.budgets,
       gate,
       recorder,
       headless: !opts.headed,

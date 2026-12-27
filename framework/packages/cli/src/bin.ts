@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 
-const HELP = `hydra — swarm adversarial testing framework (P6)
+const HELP = `hydra — swarm adversarial testing framework (P7)
 
 Usage:
+  hydra monitor <runId> --db <file> [--report <snapshot.json>] [--port <port>]
+  hydra report create <runId> --db <file> --out <snapshot.json>
+  hydra report show <snapshot.json> --db <file>
+  hydra report export <snapshot.json> --db <file> --out <file> [--format json|md|html]
   hydra plan check|propose <brief.yaml>
   hydra plan inspect <proposal.json>
   hydra plan import <proposal.json> --db <file>
@@ -40,6 +44,16 @@ Notes:
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, sub] = argv;
+  if (cmd === "monitor") {
+    const { monitor } = await import("./monitor.js");
+    console.log((await monitor(argv.slice(1))).url);
+    return 0;
+  }
+  if (cmd === "report") {
+    const { reportCommand } = await import("./report.js");
+    console.log(JSON.stringify(reportCommand(argv.slice(1)), null, 2));
+    return 0;
+  }
   if (cmd === "plan") {
     const { planCommand } = await import("./plan.js");
     console.log(JSON.stringify(await planCommand(argv.slice(1)), null, 2));

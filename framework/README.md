@@ -1,6 +1,7 @@
 # framework/ — Swarm Adversarial Testing Framework (working name: HYDRA)
 
 The design lives in [`SPEC.md`](./SPEC.md). The plan lives in [`ROADMAP.md`](./ROADMAP.md).
+P7 adds a [local monitor and versioned reports](ROADMAP.md#local-monitor-and-reports).
 P6 adds [proposals for local fixtures](ROADMAP.md#local-proposal).
 P5 adds [local search and review history](ROADMAP.md#local-indexes).
 P4 adds [human review and retests](ROADMAP.md#human-review-and-retest) to TestTree. See the [evidence example](ROADMAP.md#evidence-example).

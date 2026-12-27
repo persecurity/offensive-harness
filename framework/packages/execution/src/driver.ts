@@ -1,6 +1,8 @@
+import { ContextLog } from "./contexts.js";
 import { SessionGuard } from "./stop.js";
 import { chromium, type Browser, type BrowserContext, type Page, type Request } from "playwright";
 import type {
+  BudgetSpec,
   ActionRisk,
   DriverAction,
   SemanticAction,
@@ -78,6 +80,7 @@ export interface DriverOptions {
   pacing: PacingSpec;
   gate: ApprovalGate;
   recorder: TraceRecorder;
+  budget?: BudgetSpec;
   headless?: boolean;
   /** Playwright channel (e.g. "chrome") or explicit executable, as fallbacks. */
   channel?: string;
@@ -101,6 +104,7 @@ export class BrowserDriver {
   private violation?: Error;
   private closing = false;
   private shutdown?: Promise<void>;
+  private monitor?: ContextLog;
   private stopAudited = false;
   private elementTimeoutMs = MIN_ELEMENT_TIMEOUT_MS;
   private resolver?: ProfileResolver;
@@ -158,6 +162,7 @@ export class BrowserDriver {
         else driver.auditBlocked("WebSocket outside scope", socket.url());
         await socket.close();
       });
+      await driver.guardPopupOrigins();
       await driver.guardEventSourceRedirects();
       await context.route("**/*", async (route) => {
         const request = route.request();
@@ -222,6 +227,15 @@ export class BrowserDriver {
         driver.blockNetwork("Navigation outside scope");
       });
       guard.watch(() => driver.halt());
+      try {
+        driver.monitor = new ContextLog(guard.root, opts.recorder.contextIds, opts.budget);
+        browser.once("disconnected", () => {
+          if (!driver.closing) driver.monitor?.transition("failed");
+        });
+      } catch {
+        guard.release();
+        throw Error("Cannot register the browser context");
+      }
       return driver;
     } catch (error) {
       await browser.close();
@@ -244,6 +258,29 @@ export class BrowserDriver {
 
   private inScope(url: string): boolean {
     return inScope(this.opts.scope, url);
+  }
+
+  // Check popup origins before Chromium creates the new target. Routing still checks each request.
+  private async guardPopupOrigins() {
+    await this.context.exposeBinding("__hydraBlockedPopup", (_source, url: unknown) => {
+      if (typeof url !== "string" || url.length > 8192 || this.inScope(url)) return;
+      this.opts.recorder.recordBlockedRequest("GET", url);
+      this.auditBlocked("Popup outside scope", url);
+    });
+    const origins = this.opts.scope.map((entry) => new URL(entry).origin);
+    await this.context.addInitScript((allowed) => {
+      const open = window.open.bind(window);
+      const notify = Reflect.get(window, "__hydraBlockedPopup");
+      window.open = (url, target, features) => {
+        if (!url || String(url) === "about:blank") return open(url, target, features);
+        const destination = new URL(String(url), document.baseURI);
+        if (destination.username || destination.password || !allowed.includes(destination.origin)) {
+          void notify(destination.href.slice(0, 8192)).catch(() => undefined);
+          return null;
+        }
+        return open(destination.href, target, features);
+      };
+    }, origins);
   }
 
   /** Stop each EventSource redirect before the browser follows it. */
@@ -300,7 +337,14 @@ export class BrowserDriver {
     opts: ActOpts,
     fn: () => Promise<T>,
   ): Promise<T> {
-    const task = this.queue.then(() => this.execute(action, element, value, opts, fn));
+    const task = this.queue.then(async () => {
+      this.monitor?.activity(action);
+      try {
+        return await this.execute(action, element, value, opts, fn);
+      } finally {
+        this.monitor?.activity(null);
+      }
+    });
     // Keep the queue alive even if this action rejects.
     this.queue = task.then(
       () => undefined,
@@ -350,12 +394,14 @@ export class BrowserDriver {
     };
     check();
     if (isGated(risk) || this.opts.requireFor.includes("read")) {
+      this.monitor?.activity(action, true);
       const decision = await this.opts.gate.request({
         action,
         element,
         risk,
         reason: opts.reason ?? `${action} ${element ?? ""}`.trim(),
       });
+      this.monitor?.activity(action);
       if (!decision.approved) {
         this.opts.recorder.recordAction({ type: action, element, value, result: "blocked", risk });
         throw new ApprovalDeniedError(action, element);
@@ -534,10 +580,17 @@ export class BrowserDriver {
     this.closing = true;
     this.guard.release();
     return (this.shutdown ??= (async () => {
+      this.monitor?.transition("closing");
       try {
-        await this.context.close();
-      } finally {
-        await this.browser.close();
+        try {
+          await this.context.close();
+        } finally {
+          await this.browser.close();
+        }
+        this.monitor?.transition("closed");
+      } catch (error) {
+        this.monitor?.transition("failed");
+        throw error;
       }
     })());
   }

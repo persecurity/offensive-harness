@@ -21,3 +21,4 @@ jobs:
       - run: node packages/execution/test/scope.browser.mjs
       - run: node packages/execution/test/pages.browser.mjs
       - run: node packages/execution/test/stop.browser.mjs
+      - run: node packages/execution/test/monitor.browser.mjs

@@ -1,3 +1,4 @@
+import { readContexts } from "./contexts.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -66,4 +67,8 @@ export async function browserControl(command: "stop" | "restart" | "status") {
     if (results.some((r) => r.status === "rejected")) throw Error("Browser shutdown failed");
   }
   return { stopped: generation(root) === null };
+}
+
+export function browserContexts() {
+  return readContexts(directory());
 }

@@ -4,7 +4,14 @@ import { checkReview, pack, unpack, replay, sameSelection } from "./archive.js";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { recordReview, inspectReview, checkReservation } from "./review.js";
-import { TestChange, TestTree, TreeEvent, ReviewAction } from "@hydra/contracts";
+import {
+  ReviewReport,
+  PublicId,
+  TestChange,
+  TestTree,
+  TreeEvent,
+  ReviewAction,
+} from "@hydra/contracts";
 import { createTree, changeStatus, coverage, linkEvidence } from "@hydra/test-tree";
 export { coverage };
 
@@ -296,6 +303,80 @@ export class TreeStore {
       };
     }
     throw Error("Unknown evidence ID");
+  }
+
+  report(runId: string) {
+    return this.transaction(() => {
+      const { checkpoint, events } = this.checkedHistory(runId);
+      const all = sets(this.db, runId);
+      const versions = new Map<string, typeof all>();
+      for (const set of all) {
+        if (!versions.has(set.nodeId)) versions.set(set.nodeId, []);
+        versions.get(set.nodeId)!.push(set);
+      }
+      let usage: ReviewReport["usage"] | undefined;
+      const leaves = checkpoint.nodes
+        .filter((n) => n.status)
+        .map((leaf) => {
+          const history = versions.get(leaf.id) ?? [];
+          const latest = history.at(-1);
+          const set =
+            latest &&
+            latest.attemptId === leaf.attemptId &&
+            latest.evidenceVersion === leaf.evidenceVersion
+              ? latest
+              : undefined;
+          const view = inspectReview(checkpoint, events, leaf.id, set, (hash) =>
+            this.files.read(hash),
+          );
+          usage = view.runUsage;
+          const trace =
+            set && view.quality.integrity === "verified"
+              ? JSON.parse(this.files.read(set.traceDigest).toString("utf8"))
+              : undefined;
+          return {
+            nodeId: leaf.id,
+            requirement: leaf.requirement,
+            status: leaf.status,
+            attemptId: leaf.attemptId,
+            reservedAttemptId: leaf.retest?.attemptId,
+            evidenceVersion: leaf.evidenceVersion,
+            targetId: PublicId.safeParse(trace?.targetId).data,
+            scenarioId: PublicId.safeParse(trace?.scenarioId).data,
+            quality: view.quality,
+            currentDecision: view.humanDecision?.id ?? null,
+            decisions: view.decisions.map(
+              ({ id, ts, revision, outcome, attemptId, evidenceVersion, stale }) => ({
+                id,
+                ts,
+                revision,
+                outcome,
+                attemptId,
+                evidenceVersion,
+                stale,
+              }),
+            ),
+            history: history.map((s) => ({
+              attemptId: s.attemptId,
+              evidenceVersion: s.evidenceVersion,
+              evidenceIds: s.records.map((r) => r.evidence.id),
+            })),
+            evidence: view.observations.map(({ observation, evidence }) => ({
+              id: evidence.id,
+              observationId: observation.id,
+              pointer: observation.sourceRef.pointer,
+              traceDigest: observation.sourceRef.traceDigest,
+            })),
+          };
+        });
+      return ReviewReport.parse({
+        version: 1,
+        runId,
+        revision: checkpoint.revision,
+        usage,
+        leaves,
+      });
+    }, false);
   }
 
   indexSource(runId: string) {

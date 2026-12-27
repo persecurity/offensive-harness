@@ -20,3 +20,4 @@ One file per decision. Format: Context / Decision / Consequences.
 | [0014](0014-versioned-review.md) | Human review and retest history | Accepted |
 | [0015](0015-local-search.md) | Local indexes for reviewed evidence | Accepted |
 | [0016](0016-local-planning.md) | Proposals for local fixtures | Accepted |
+| [0017](0017-local-monitor-and-reports.md) | Local monitor and versioned review reports | Accepted |

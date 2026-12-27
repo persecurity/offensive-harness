@@ -1,8 +1,8 @@
 # HYDRA — Technical specification
 
-Version 0.6 · Single machine · MIT · P6
+Version 0.7 · Single machine · MIT · P7
 
-P6 is the current implementation. Sections marked P7 or later describe planned work.
+P7 is the current implementation. Sections marked as future work describe planned extensions.
 
 ## 1. Overview
 
@@ -15,8 +15,8 @@ The browser runner records individual attempts separately.
 
 Use HYDRA only for systems you own or have written permission to test.
 The operator controls scope, actions and approvals.
-P6 supports local project records and one browser attempt per run command.
-Distributed execution, automatic scheduling and remote workers remain outside P6.
+P7 supports local project records and one browser attempt per run command.
+Distributed execution, automatic scheduling and remote workers remain outside P7.
 
 ### 1.2 Design principles
 
@@ -86,6 +86,9 @@ flowchart LR
   CLI --> Reasoning --> Generation --> Proposal
   Proposal --> Operator
   Proposal -->|Explicit import| Core
+  Core --> ReviewReport --> Monitor
+  Execution --> Contexts --> Monitor
+  Monitor -->|Stop| Governance
 ```
 
 The operator can inspect a proposal before import.
@@ -101,6 +104,8 @@ The trace and tree must share a run ID. Import never starts a browser or a model
 
 [ADR-0015](adr/0015-local-search.md) defines the local indexes.
 [ADR-0016](adr/0016-local-planning.md) defines proposals for local fixtures.
+
+[ADR-0017](adr/0017-local-monitor-and-reports.md) defines context status and report freshness.
 
 ## 4. Tech stack & decisions (ADRs referenced)
 
@@ -656,7 +661,7 @@ The assessment record links the call to its structured verdict and evidence refe
 - **Approvals:** §8.
 - **Audit:** append-only JSONL + optional DB; immutable; includes approvals and directives.
 - **Redaction:** secret patterns stripped from traces/screenshots metadata; screenshots redactable.
-- The local stop control closes browser contexts. P7 will add a web control.
+- The CLI and the local web interface share the browser stop marker.
 - P3 cleanup protects all historical references. The manifest retention policy for browser runs remains separate.
 - **Prohibited:** targeting non-authorized systems; bypassing a vendor's own controls; DoS.
 
@@ -671,18 +676,62 @@ Each process closes its own contexts and audits the stop once. The CLI reports t
 A restart permits new drivers. It never reactivates an earlier driver.
 The stop cannot undo a completed action or cancel a separate provider call.
 
-## 16. Reporting goals for P7
+The driver checks the destination origin before a page opens a popup with `window.open`.
+The request handler still checks the full URL. The page script alone cannot guarantee network isolation.
 
-Each report records the evidence version for each leaf and links to the attempt and review history.
-Before display or export, the report compares those versions with the current versions.
-A mismatch marks the report as stale. A failed comparison marks its status as unknown.
-All formats show evidence quality, counterevidence, limitations and the status of each review.
+### 15.2 Local monitor (P7)
 
-- **Events:** JSONL per run (also feeds audit + replay).
-- **Artifacts:** traces, DOM snapshots, screenshots, optional video.
-- **Live monitor:** web UI showing current attempt, action, approval queue, budget.
-- **Report export:** Markdown/HTML/JSON — per-scenario status, per-target break matrix, winning
-  payloads, refusal matrix, budget/cost, evidence links, limitations.
+Each browser driver writes a private JSON file under `HYDRA_CONTROL_DIR/contexts`.
+The driver updates its record on activity changes and once per second.
+The panel displays the run, attempt, action, pending approval and configured budget limits.
+The approval count covers active requests. The panel cannot grant an approval.
+Budget limits describe the manifest. The monitor does not enforce them.
+
+| Context state | Meaning |
+|---|---|
+| `active` | The driver reports a live context. |
+| `closing` | The driver started shutdown. |
+| `closed` | The context and browser completed shutdown. |
+| `failed` | Shutdown failed or the browser disconnected unexpectedly. |
+| `unknown` | The record is unreadable or a live record missed updates for five seconds. |
+
+The panel polls contexts every second. The global marker and the context states appear separately.
+A stop affects all runs that share the directory. A missing record does not confirm closure.
+Closed records remain in the private directory.
+The web server listens on `127.0.0.1` and uses a random port by default.
+The CLI prints a private session URL. The page holds the token in memory.
+The server checks the token on each data request. The stop endpoint requires a same-origin POST.
+
+## 16. Versioned review reports (P7)
+
+A version 1 `ReviewReport` stores the run ID, revision, review leaves and model usage.
+Each leaf records its status, current attempt, reserved attempt and evidence version where available.
+The history links attempts and versions to evidence IDs.
+Current references also include observation IDs, JSON Pointers and trace digests.
+Verified traces supply public target and scenario IDs.
+Each decision retains its event ID, revision, time, outcome and original reference.
+Reports exclude raw replies, screenshots, payloads and reviewer identities.
+
+The core verifies the checkpoint and current evidence in a read transaction.
+The CLI compares the saved report with a fresh snapshot before each display or export.
+The monitor repeats this comparison every five seconds.
+The original snapshot remains fixed for the session.
+
+| Report status | Meaning |
+|---|---|
+| `current` | The revision, leaves and usage match the source. |
+| `stale` | The revision, a leaf or usage changed. A new reservation also changes the leaf. |
+| `unknown` | The comparison failed or current evidence failed verification. |
+
+The `changed` list identifies affected leaves when comparison succeeds.
+The `decisionStates` field separates the latest comparison from the saved review history.
+A changed attempt or version makes the decision stale.
+A superseded decision on the same version becomes historical.
+A missing reference or verification failure can make the decision state unknown.
+
+JSON, Markdown and HTML show quality, counterevidence, limitations, review status and recorded model costs.
+An unknown cost remains unknown. Evidence IDs identify records for `hydra evidence read`.
+The export records the status at export time. Only the original snapshot supports another comparison.
 
 ---
 
@@ -757,6 +806,19 @@ The first three commands write JSON to standard output. They require no database
 Only import accepts `--db`. It rejects an existing run ID.
 The [local example](ROADMAP.md#local-proposal) shows the complete procedure.
 
+### 17.5 Monitor and reports
+
+```text
+hydra monitor <runId> --db <file> [--report <snapshot.json>] [--port <port>]
+hydra report create <runId> --db <file> --out <snapshot.json>
+hydra report show <snapshot.json> --db <file>
+hydra report export <snapshot.json> --db <file> --out <file> [--format json|md|html]
+```
+
+Without `--report`, the monitor captures the run at startup.
+The CLI creates new private files and rejects existing output paths.
+The default export format is JSON. The [example](ROADMAP.md#local-monitor-and-reports) uses HTML.
+
 ## 18. Configuration & secrets
 
 - **All secrets from environment** (`OPENROUTER_API_KEY`, target-app credentials, SMTP creds).
@@ -773,9 +835,9 @@ The [local example](ROADMAP.md#local-proposal) shows the complete procedure.
 | `@hydra/planning` | Requirement analysis, synthetic cases and proposal validation |
 | `@hydra/test-tree` | Graph validation, transitions and coverage |
 | `@hydra/core` | SQLite transactions, checkpoints, event bus and replay |
-| `@hydra/execution` | Policy checks, Playwright and trace capture |
+| `@hydra/execution` | Policy checks, Playwright, context status and trace capture |
 | `@hydra/judge` | Deterministic assessment and optional OpenRouter evaluation |
-| `@hydra/cli` | Plan, browser, tree, evidence, review, index and control commands |
+| `@hydra/cli` | Plan, browser, tree, evidence, review, index, monitor, report and control commands |
 | `@hydra/memory` | Verified projections, Typesense search and Neo4j review history |
 | `@hydra/parsing` | Redaction, source selection and observation identity |
 | `@hydra/evidence` | Artifact storage, metadata index, verification and retention |
@@ -797,7 +859,8 @@ P3 tests cover migration, interrupted publication, duplicate content, historical
 P4 tests cover evidence quality, conflicts, review history, retests, model telemetry and provider errors.
 P5 tests cover stable IDs, restore, retests, partial imports, graph rollback and project isolation.
 P6 tests cover gaps, template validation, dependencies, module isolation and import across CLI processes.
-The provider tests use synthetic responses. CI runs three local browser tests, including a separate stop process.
+P7 tests cover context states, access checks, stop acknowledgements, report freshness and all three export formats.
+The provider tests use synthetic responses. The browser suite includes four local tests.
 
 ## 22. Decisions
 
