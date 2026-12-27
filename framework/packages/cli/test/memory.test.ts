@@ -1,4 +1,4 @@
-import { it, expect, beforeEach, afterEach } from "vitest";
+import { it, expect, beforeEach, afterEach, vi } from "vitest";
 import { join } from "node:path";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -118,6 +118,88 @@ it("discards only the staging collection after a row fails with HTTP 200", async
   expect(calls.map((c) => c.split(" ")[0])).toEqual(["GET", "POST", "POST", "DELETE"]);
   expect(calls[3]).toContain("/collections/" + snapshot().scope + "_");
 });
+it("removes old leftover collections after a rebuild and keeps the rest", async () => {
+  decide();
+  const p = snapshot();
+  const suffix = (c: string) => "_" + c.repeat(32);
+  const previous = p.scope + suffix("a");
+  const old = p.scope + suffix("b");
+  const young = p.scope + suffix("c");
+  const other = snapshot("other").scope + suffix("d");
+  for (const listing of [200, 503]) {
+    const deleted: string[] = [];
+    let created = "";
+    const text = new TypesenseIndex("http://localhost", "key", async (input, init) => {
+      const url = String(input);
+      const body = String(init!.body ?? "");
+      if (init!.method === "DELETE") deleted.push(url.split("/").at(-1)!);
+      if (url.endsWith("/collections")) created = JSON.parse(body).name;
+      if (url.includes("/import?"))
+        return new Response(
+          body
+            .split("\n")
+            .map(() => '{"success":true}')
+            .join("\n"),
+        );
+      if (url.includes("/collections?"))
+        return Response.json(
+          [
+            { name: created, created_at: 10000 },
+            { name: previous, created_at: 9999 },
+            { name: old, created_at: 1000 },
+            { name: young, created_at: 9000 },
+            { name: other, created_at: 1000 },
+            { name: "unrelated", created_at: 1000 },
+          ],
+          { status: listing },
+        );
+      if (url.includes("/aliases/")) return Response.json({ collection_name: previous });
+      if (url.endsWith("/manifest")) return Response.json({ fingerprint: p.fingerprint });
+      return Response.json({ num_documents: p.documents.length + 1 });
+    });
+    await text.rebuild(p);
+    expect(deleted).toEqual(listing === 200 ? [previous, old] : []);
+  }
+});
+it("reports the cause of a service failure without the credentials", async () => {
+  decide();
+  vi.stubEnv("TYPESENSE_URL", "http://127.0.0.1:1");
+  vi.stubEnv("TYPESENSE_API_KEY", "private-value");
+  try {
+    await expect(command("status", "qa", "--target", "typesense")).rejects.toThrow(
+      /"typesense":"error".*fetch failed \(\w/,
+    );
+    vi.stubGlobal("fetch", async () => {
+      throw Error("Rejected private-value");
+    });
+    await expect(command("rebuild", "qa", "--target", "typesense")).rejects.toThrow(
+      /Rejected \[REDACTED\]/,
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+it.runIf(process.env.HYDRA_TEST_INDEXES === "1")(
+  "finds each part of a hyphenated ID and a slashed word",
+  async () => {
+    const nodeId = "login-form";
+    store.create({
+      runId: "words",
+      nodes: [{ id: nodeId, requirement: "Block read/write access" }],
+    });
+    store.update("words", 1, { nodeId, status: "ready" });
+    store.update("words", 2, { nodeId, status: "running" });
+    store.importEvidence("words", nodeId, 3, { ...trace, runId: "words", attemptId: "w" }, [
+      "/finalOutput",
+    ]);
+    await command("rebuild", "words", "--target", "typesense");
+    for (const query of ["login-form", "login", "form", "read/write", "read", "write"])
+      expect(await command("search", "words", query), query).toMatchObject({ found: 1 });
+    expect(await command("search", "words", "zzzz")).toMatchObject({ found: 0 });
+  },
+  90000,
+);
 it.runIf(process.env.HYDRA_TEST_INDEXES === "1")(
   "rebuilds isolated local indexes and rolls back an incomplete graph",
   async () => {

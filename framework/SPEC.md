@@ -561,8 +561,14 @@ The `unlinked` count covers legacy decisions without a complete reference.
 Neither index stores trace bodies, screenshots, reviewer identities or notes.
 
 Typesense checks each import result and the document count before it switches the alias.
+It splits words at `-`, `/`, `_` and `.`, so a search finds each part of an identifier.
+After the switch, a rebuild deletes the previous collection.
+It also deletes leftover collections of the same scope that are more than one hour older.
+Neo4j uses database indexes on the scope and the record keys.
 Neo4j replaces one scope in a transaction. The services commit independently.
 A failed command can leave one service current. Check each service before a retry.
+The error message gives the cause for each failed service. It contains no credentials.
+The fingerprint includes the index format. A new format marks each old index as stale.
 Lookups reject a missing or stale index. The CLI compares returned records with the source.
 A change to the source revision during a lookup or rebuild causes an error.
 A rebuild requires no schema migration. Archives exclude both indexes.

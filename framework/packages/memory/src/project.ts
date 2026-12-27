@@ -10,6 +10,8 @@ import {
 
 const hash = (...parts: unknown[]) =>
   createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+/** Increase this number when the layout of an index changes. Old indexes then report stale. */
+const INDEX_FORMAT = 2;
 export type Source = { checkpoint: TestTree; events: TreeEvent[]; verifiedVersions: number };
 export type Projection = ReturnType<typeof project>;
 
@@ -85,7 +87,7 @@ export function project(projectId: string, { checkpoint, events, verifiedVersion
   }
   if (versions.size !== verifiedVersions || events.length !== revision)
     throw Error("Incomplete index source");
-  const fingerprint = hash(scope, revision, documents, reviews, retests, unlinked);
+  const fingerprint = hash(INDEX_FORMAT, scope, revision, documents, reviews, retests, unlinked);
   return { scope, runId, revision, fingerprint, documents, reviews, retests, unlinked };
 }
 

@@ -1,6 +1,17 @@
 import { parseArgs } from "node:util";
+import { redact } from "@hydra/contracts";
 import { TreeStore } from "@hydra/core";
 import { GraphIndex, TypesenseIndex, project, summary } from "@hydra/memory";
+
+/** A fetch error keeps the useful part, such as ECONNREFUSED, in its cause. */
+function reason(error: unknown, secrets: (string | undefined)[]) {
+  if (!(error instanceof Error)) return "Unknown error";
+  const cause = error.cause as { code?: unknown; message?: unknown } | undefined;
+  const detail = cause?.code ?? cause?.message;
+  let text = error.message + (detail ? ` (${String(detail)})` : "");
+  for (const secret of secrets) if (secret) text = text.replaceAll(secret, "[REDACTED]");
+  return redact(text);
+}
 
 export async function memoryCommand(args: string[]) {
   const { values, positionals } = parseArgs({
@@ -64,6 +75,7 @@ export async function memoryCommand(args: string[]) {
     else if (command === "reviews") result = await graph!.reviews(p, arg);
     else {
       const states: Record<string, string> = {};
+      const errors: Record<string, string> = {};
       for (const [name, index] of [
         ["typesense", text],
         ["neo4j", graph],
@@ -72,15 +84,16 @@ export async function memoryCommand(args: string[]) {
         try {
           if (command === "rebuild") await index.rebuild(p);
           states[name] = await index.status(p);
-        } catch {
+        } catch (error) {
           states[name] = "error";
+          errors[name] = reason(error, [env.TYPESENSE_API_KEY, env.NEO4J_PASSWORD]);
         }
       }
       if (
         Object.values(states).includes("error") ||
         (command === "rebuild" && Object.values(states).some((v) => v !== "current"))
       )
-        throw Error("Index operation incomplete " + JSON.stringify(states));
+        throw Error("Index operation incomplete " + JSON.stringify({ states, errors }));
       result = { ...snapshot, states };
     }
     if (store.load(runId).revision !== p.revision)

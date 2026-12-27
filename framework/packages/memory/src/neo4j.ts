@@ -14,6 +14,17 @@ async function batches(tx: ManagedTransaction, query: string, scope: string, row
   }
 }
 
+/** Without these indexes each MERGE scans every node with the label, across all scopes. */
+const SCHEMA = [
+  "CREATE CONSTRAINT hydra_p5_scope IF NOT EXISTS FOR (m:HydraP5Index) REQUIRE m.scope IS UNIQUE",
+  "CREATE INDEX hydra_p5_node IF NOT EXISTS FOR (n:HydraP5) ON (n.scope)",
+  "CREATE INDEX hydra_p5_leaf IF NOT EXISTS FOR (n:HydraLeaf) ON (n.scope,n.nodeId)",
+  "CREATE INDEX hydra_p5_attempt IF NOT EXISTS FOR (n:HydraAttempt) ON (n.scope,n.attemptId)",
+  "CREATE INDEX hydra_p5_version IF NOT EXISTS FOR (n:HydraVersion) ON (n.scope,n.nodeId,n.version)",
+  "CREATE INDEX hydra_p5_observation IF NOT EXISTS FOR (n:HydraObservation) ON (n.scope,n.id)",
+  "CREATE INDEX hydra_p5_evidence IF NOT EXISTS FOR (n:HydraEvidence) ON (n.scope,n.id)",
+];
+
 export class GraphIndex {
   private driver: Driver;
   constructor(uri: string, user: string, password: string) {
@@ -39,9 +50,9 @@ export class GraphIndex {
     const result = await tx.run(
       `MATCH (m:HydraP5Index {scope:$scope})
      RETURN m.fingerprint AS fp,
-       COUNT { (:HydraVersion {scope:$scope})-[:CONTAINS]->(:HydraObservation {scope:$scope}) } AS documents,
-       COUNT { (:HydraReview {scope:$scope})-[:REVIEWS]->(:HydraVersion {scope:$scope}) } AS reviews,
-       COUNT { (:HydraAttempt {scope:$scope})-[:RETEST_OF]->(:HydraAttempt {scope:$scope}) } AS retests`,
+       COUNT { (:HydraP5:HydraVersion {scope:$scope})-[:CONTAINS]->(:HydraObservation {scope:$scope}) } AS documents,
+       COUNT { (:HydraP5:HydraReview {scope:$scope})-[:REVIEWS]->(:HydraVersion {scope:$scope}) } AS reviews,
+       COUNT { (:HydraP5:HydraAttempt {scope:$scope})-[:RETEST_OF]->(:HydraAttempt {scope:$scope}) } AS retests`,
       { scope: p.scope },
     );
     if (!result.records.length) return "missing";
@@ -62,10 +73,10 @@ export class GraphIndex {
     const { scope, fingerprint } = p;
     if (!/^hydra_p5_[a-f0-9]{64}$/.test(scope)) throw Error("Invalid index scope");
     await this.session(true, async (tx) => {
-      await tx.run(
-        "CREATE CONSTRAINT hydra_p5_scope IF NOT EXISTS FOR (m:HydraP5Index) REQUIRE m.scope IS UNIQUE",
-      );
+      for (const statement of SCHEMA) await tx.run(statement);
     });
+    // Neo4j fills a new index in the background.
+    await this.session(false, (tx) => tx.run("CALL db.awaitIndexes(60)"));
     await this.session(true, async (tx) => {
       await tx.run(
         "MERGE (m:HydraP5Index {scope:$scope}) SET m.fingerprint=$fingerprint,m.revision=$revision,m.runId=$runId",
@@ -78,22 +89,24 @@ export class GraphIndex {
       await tx.run("MATCH (:HydraP5 {scope:$scope})-[r]->(:HydraP5 {scope:$scope}) DELETE r", {
         scope,
       });
-      await tx.run("MATCH (n:HydraP5 {scope:$scope}) DELETE n", { scope });
+      // Keep the other nodes for reuse. Many deleted nodes slow each later index lookup.
+      await tx.run("MATCH (n:HydraP5:HydraReview {scope:$scope}) DELETE n", { scope });
+      // MERGE names one label. With HydraP5 too, Neo4j can select the index on scope alone.
       await batches(
         tx,
         `
        MATCH (m:HydraP5Index {scope:$scope})
-       MERGE (l:HydraP5:HydraLeaf {scope:$scope,nodeId:row.nodeId})
+       MERGE (l:HydraLeaf {scope:$scope,nodeId:row.nodeId}) SET l:HydraP5
        MERGE (m)-[:HAS_LEAF]->(l)
-       MERGE (a:HydraP5:HydraAttempt {scope:$scope,attemptId:row.attemptId})
+       MERGE (a:HydraAttempt {scope:$scope,attemptId:row.attemptId}) SET a:HydraP5
        MERGE (l)-[:HAS_ATTEMPT]->(a)
-       MERGE (v:HydraP5:HydraVersion {scope:$scope,nodeId:row.nodeId,version:row.evidenceVersion})
+       MERGE (v:HydraVersion {scope:$scope,nodeId:row.nodeId,version:row.evidenceVersion}) SET v:HydraP5
        SET v.current=row.current
        MERGE (a)-[:HAS_VERSION]->(v)
-       MERGE (o:HydraP5:HydraObservation {scope:$scope,id:row.observationId})
+       MERGE (o:HydraObservation {scope:$scope,id:row.observationId}) SET o:HydraP5
        SET o.pointer=row.pointer,o.traceDigest=row.traceDigest
        MERGE (v)-[:CONTAINS]->(o)
-       MERGE (e:HydraP5:HydraEvidence {scope:$scope,id:row.evidenceId})
+       MERGE (e:HydraEvidence {scope:$scope,id:row.evidenceId}) SET e:HydraP5
        MERGE (o)-[:SUPPORTS]->(e)`,
         scope,
         p.documents,
@@ -102,7 +115,7 @@ export class GraphIndex {
         tx,
         `
        MATCH (l:HydraLeaf:HydraP5 {scope:$scope,nodeId:row.nodeId})-[:HAS_ATTEMPT]->(prev:HydraAttempt {attemptId:row.previousAttemptId})
-       MERGE (a:HydraP5:HydraAttempt {scope:$scope,attemptId:row.attemptId})
+       MERGE (a:HydraAttempt {scope:$scope,attemptId:row.attemptId}) SET a:HydraP5
        MERGE (l)-[:HAS_ATTEMPT]->(a)
        MERGE (a)-[:RETEST_OF]->(prev)`,
         scope,
@@ -118,6 +131,8 @@ export class GraphIndex {
         scope,
         p.reviews,
       );
+      // The import links each node that it uses. The rest belongs to the old graph.
+      await tx.run("MATCH (n:HydraP5 {scope:$scope}) WHERE NOT (n)--() DELETE n", { scope });
     });
   }
 

@@ -22,6 +22,11 @@ const fields = [
   ...["redacted", "current"].map((name) => ({ name, type: "bool", optional: true })),
 ];
 
+/** Typesense joins the parts of "read/write" into one word without these separators. */
+const token_separators = ["-", "/", "_", "."];
+/** A younger collection can belong to a rebuild that still runs. */
+const ORPHAN_AGE_SECONDS = 3600;
+
 export class TypesenseIndex {
   private base: string;
   constructor(
@@ -81,7 +86,7 @@ export class TypesenseIndex {
     const previous = await this.collection(p);
     const name = p.scope + "_" + randomUUID().replaceAll("-", "");
     const path = "/collections/" + name;
-    await this.request("/collections", "POST", JSON.stringify({ name, fields }));
+    await this.request("/collections", "POST", JSON.stringify({ name, fields, token_separators }));
     try {
       const rows = [
         { id: "manifest", category: "manifest", fingerprint: p.fingerprint },
@@ -108,7 +113,23 @@ export class TypesenseIndex {
     }
     // A lost response can follow a successful switch. Never delete the new target here.
     await this.request("/aliases/" + p.scope, "PUT", JSON.stringify({ collection_name: name }));
-    if (previous) await this.request("/collections/" + previous, "DELETE", undefined, true);
+    // The new index is live. The next rebuild removes what this cleanup leaves behind.
+    await this.cleanup(p.scope, name, previous).catch(() => undefined);
+  }
+
+  private async cleanup(scope: string, name: string, previous: string | null) {
+    const response = await this.request("/collections?exclude_fields=fields");
+    const all = z
+      .array(z.object({ name: z.string(), created_at: z.number() }))
+      .parse(await response!.json());
+    const own = all.find((c) => c.name === name);
+    const pattern = new RegExp("^" + scope + "_[a-f0-9]{32}$");
+    for (const c of all) {
+      if (c.name === name || !pattern.test(c.name)) continue;
+      const orphan = own !== undefined && own.created_at - c.created_at > ORPHAN_AGE_SECONDS;
+      if (c.name === previous || orphan)
+        await this.request("/collections/" + c.name, "DELETE", undefined, true);
+    }
   }
 
   async search(p: Projection, q: string, history = false, page = 1) {
